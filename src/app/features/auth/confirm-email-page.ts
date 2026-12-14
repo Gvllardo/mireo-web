@@ -5,17 +5,18 @@ import { Subscription } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { ConfirmationLinkService } from '../../core/auth/confirmation-link.service';
 import { authErrorMessage } from './auth-errors';
+import { Spinner } from '../../shared/loading/spinner';
 
 @Component({
-  imports: [RouterLink],
+  imports: [RouterLink, Spinner],
   template: `
     <section class="auth-page" aria-labelledby="title">
       <span class="eyebrow">TU CUENTA EN MIREO</span>
-      <h1 id="title">Confirmar correo</h1>
+      <h1 id="title" class="motion-title">Confirmar correo</h1>
       @if (status() === 'processing') {
-        <p class="status" role="status">Estamos confirmando tu correo…</p>
+        <p class="status" role="status"><app-spinner size="small" aria-hidden="true" /> Estamos confirmando tu correo…</p>
       } @else if (status() === 'success') {
-        <p class="status" role="status">Tu correo está confirmado. Ya puedes iniciar sesión.</p>
+        <p class="status motion-description" role="status">Tu correo está confirmado. Ya puedes iniciar sesión.</p>
         <p class="foot"><a routerLink="/auth/login">Iniciar sesión</a></p>
       } @else {
         <p class="error alert" role="alert">{{ error() }}</p>

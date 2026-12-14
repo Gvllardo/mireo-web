@@ -4,10 +4,11 @@ import { finalize } from 'rxjs';
 import { AuthService } from '../core/auth/auth.service';
 import { authErrorMessage } from '../features/auth/auth-errors';
 import { Brand } from '../shared/brand/brand';
+import { LoadingLabel } from '../shared/loading/loading-label';
 
 @Component({
   selector: 'app-app-layout',
-  imports: [Brand, RouterLink, RouterOutlet],
+  imports: [Brand, RouterLink, RouterOutlet, LoadingLabel],
   template: `
     <div class="workspace">
       <header class="workspace-header">
@@ -16,7 +17,7 @@ import { Brand } from '../shared/brand/brand';
           >Tus negocios <span aria-hidden="true">↗</span></a
         >
         <button class="button" type="button" [disabled]="loggingOut()" (click)="logout()">
-          {{ loggingOut() ? 'Cerrando…' : 'Cerrar sesión' }}
+          <app-loading-label [loading]="loggingOut()" label="Cerrar sesión" pendingLabel="Cerrando…" />
         </button>
       </header>
       @if (error()) {

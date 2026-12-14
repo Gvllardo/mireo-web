@@ -5,7 +5,8 @@ import {
   provideBrowserGlobalErrorListeners,
 } from '@angular/core';
 import { provideHttpClient, withInterceptors, withNoXsrfProtection } from '@angular/common/http';
-import { provideRouter } from '@angular/router';
+import { DOCUMENT } from '@angular/common';
+import { provideRouter, withViewTransitions } from '@angular/router';
 
 import {
   apiErrorInterceptor,
@@ -19,7 +20,13 @@ export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideAppInitializer(() => inject(ConfirmationLinkService).initialize()),
-    provideRouter(routes),
+    provideAppInitializer(() => {
+      const document = inject(DOCUMENT);
+      if (typeof document.startViewTransition !== 'function') {
+        document.documentElement.classList.add('no-view-transitions');
+      }
+    }),
+    provideRouter(routes, withViewTransitions({ skipInitialTransition: true })),
     provideHttpClient(
       withNoXsrfProtection(),
       withInterceptors([credentialsInterceptor, apiErrorInterceptor, csrfInterceptor]),

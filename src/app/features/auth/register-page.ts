@@ -5,22 +5,23 @@ import { finalize } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { authErrorMessage } from './auth-errors';
 import { passwordValidator } from './password.validator';
+import { LoadingLabel } from '../../shared/loading/loading-label';
 
 @Component({
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, LoadingLabel],
   template: `
     <section class="auth-page" aria-labelledby="title">
       <span class="eyebrow">UN ESPACIO PARA CRECER</span>
       @if (complete()) {
-        <h1 id="title">Revisa tu correo</h1>
-        <p class="status">
+        <h1 id="title" class="motion-title">Revisa tu correo</h1>
+        <p class="status motion-description">
           Si la dirección puede registrarse, recibirás instrucciones para confirmar tu cuenta.
         </p>
         <p class="foot"><a routerLink="/auth/login">Volver a iniciar sesión</a></p>
       } @else {
-        <h1 id="title">Crear cuenta</h1>
-        <p class="intro">Empecemos a cuidar mejor de tu tiempo.</p>
-        <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+        <h1 id="title" class="motion-title">Crear cuenta</h1>
+        <p class="intro motion-description">Empecemos a cuidar mejor de tu tiempo.</p>
+        <form class="motion-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
           <div class="field">
             <label for="email">Correo electrónico</label>
             <input
@@ -75,7 +76,7 @@ import { passwordValidator } from './password.validator';
             <p class="error alert" role="alert">{{ error() }}</p>
           }
           <button class="button" type="submit" [disabled]="sending()">
-            {{ sending() ? 'Creando cuenta…' : 'Crear cuenta' }}
+            <app-loading-label [loading]="sending()" label="Crear cuenta" pendingLabel="Creando cuenta…" />
           </button>
         </form>
         <p class="foot">¿Ya tienes cuenta? <a routerLink="/auth/login">Iniciar sesión</a></p>

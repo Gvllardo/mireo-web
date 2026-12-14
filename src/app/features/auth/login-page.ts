@@ -6,15 +6,16 @@ import { AuthService, SessionRecoveryError } from '../../core/auth/auth.service'
 import { sessionDestination } from '../../core/auth/navigation';
 import { ApiError } from '../../core/http/api-error';
 import { authErrorMessage } from './auth-errors';
+import { LoadingLabel } from '../../shared/loading/loading-label';
 
 @Component({
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, LoadingLabel],
   template: `
     <section class="auth-page" aria-labelledby="title">
       <span class="eyebrow">QUÉ BUENO TENERTE AQUÍ</span>
-      <h1 id="title">Iniciar sesión</h1>
-      <p class="intro">Tu espacio para que cada encuentro cuente.</p>
-      <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+      <h1 id="title" class="motion-title">Iniciar sesión</h1>
+      <p class="intro motion-description">Tu espacio para que cada encuentro cuente.</p>
+      <form class="motion-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
         <div class="field">
           <label for="email">Correo electrónico</label>
           <input
@@ -49,7 +50,7 @@ import { authErrorMessage } from './auth-errors';
           <p class="error alert" role="alert">{{ error() }}</p>
         }
         <button class="button" type="submit" [disabled]="sending()">
-          {{ sending() ? 'Entrando…' : 'Entrar' }}
+          <app-loading-label [loading]="sending()" label="Entrar" pendingLabel="Entrando…" />
         </button>
       </form>
       <p class="foot">¿Aún no tienes cuenta? <a routerLink="/auth/register">Crear cuenta</a></p>

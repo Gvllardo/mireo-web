@@ -1,11 +1,17 @@
 import { Routes } from '@angular/router';
 import { authenticatedGuard } from './core/auth/authenticated.guard';
+import { tenantAccessGuard } from './core/auth/tenant-access.guard';
 
 const placeholder = () =>
   import('./features/foundation/placeholder-page').then((module) => module.PlaceholderPage);
 
 export const routes: Routes = [
-  { path: '', pathMatch: 'full', redirectTo: 'auth/login' },
+  {
+    path: '',
+    pathMatch: 'full',
+    title: 'Mireo · Gestión de reservas con calma',
+    loadComponent: () => import('./features/home/home-page').then((module) => module.HomePage),
+  },
   {
     path: 'auth',
     loadComponent: () => import('./layouts/auth-layout').then((module) => module.AuthLayout),
@@ -57,19 +63,24 @@ export const routes: Routes = [
     loadComponent: () => import('./layouts/app-layout').then((module) => module.AppLayout),
     children: [
       {
+        path: 'crear',
+        title: 'Crear negocio · Mireo',
+        loadComponent: () =>
+          import('./features/businesses/create-business-page').then(
+            (module) => module.CreateBusinessPage,
+          ),
+      },
+      {
         path: '',
         title: 'Tus negocios · Mireo',
-        loadComponent: placeholder,
-        data: {
-          title: 'Tus negocios',
-          description: 'La selección de negocios estará disponible próximamente.',
-        },
+        loadComponent: () =>
+          import('./features/businesses/businesses-page').then((module) => module.BusinessesPage),
       },
     ],
   },
   {
     path: 'app/:tenantId',
-    canActivate: [authenticatedGuard],
+    canActivate: [authenticatedGuard, tenantAccessGuard],
     loadComponent: () => import('./layouts/app-layout').then((module) => module.AppLayout),
     children: [
       {

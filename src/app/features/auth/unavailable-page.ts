@@ -3,19 +3,20 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { safeReturnTo, sessionDestination } from '../../core/auth/navigation';
+import { LoadingLabel } from '../../shared/loading/loading-label';
 
 @Component({
-  imports: [RouterLink],
+  imports: [RouterLink, LoadingLabel],
   template: `
     <section class="auth-page" aria-labelledby="title">
       <span class="eyebrow">ESTAMOS AQUÍ PARA AYUDAR</span>
-      <h1 id="title">No pudimos comprobar tu sesión</h1>
-      <p class="status">Puede tratarse de un problema temporal de conexión. Vuelve a intentarlo.</p>
+      <h1 id="title" class="motion-title">No pudimos comprobar tu sesión</h1>
+      <p class="status motion-description">Puede tratarse de un problema temporal de conexión. Vuelve a intentarlo.</p>
       @if (failed()) {
         <p class="error" role="alert">Seguimos sin poder conectar. Inténtalo más tarde.</p>
       }
       <button class="button" type="button" [disabled]="loading()" (click)="retry()">
-        {{ loading() ? 'Comprobando…' : 'Intentar de nuevo' }}
+        <app-loading-label [loading]="loading()" label="Intentar de nuevo" pendingLabel="Comprobando…" />
       </button>
       <p class="foot"><a routerLink="/auth/login">Ir a iniciar sesión</a></p>
     </section>

@@ -185,6 +185,8 @@ describe('Safe session navigation', () => {
       expect(safeReturnTo(value)).toBeNull();
     }
     expect(safeReturnTo('/app/tenant/dashboard?tab=day')).toBe('/app/tenant/dashboard?tab=day');
+    expect(safeReturnTo('/negocios/crear')).toBe('/negocios/crear');
+    expect(sessionDestination(user, '/negocios/crear')).toBe('/negocios/crear');
     expect(sessionDestination(user, '/app/tenant/dashboard')).toBe('/negocios');
   });
 });

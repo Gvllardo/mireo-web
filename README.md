@@ -5,14 +5,20 @@ This project was generated using [Angular CLI](https://github.com/angular/angula
 ## Fundación de Mireo
 
 El registro, la confirmación de correo y la sesión usan los endpoints reales de
-identidad. Las rutas `/negocios` y `/app/:tenantId/...` requieren una sesión;
-la autorización de negocio y roles sigue correspondiendo al backend. La selección
-de negocio, invitaciones y reservas siguen siendo pantallas provisionales.
+identidad. `/negocios` consulta los negocios de la cuenta y `/negocios/crear`
+guía la selección de categoría, los datos iniciales y la confirmación antes de
+crear el negocio mediante la API. Las páginas bajo `/app/:tenantId/...` siguen
+siendo provisionales; la fase no implementa el dashboard funcional.
 
 - `src/app/core/http`: credenciales y clasificación de errores para la API configurada.
-- `src/app/core/auth`: sesión, guard y captura del enlace de confirmación.
+- `src/app/core/auth`: sesión, guards y captura del enlace de confirmación.
+- `src/app/core/businesses`: contratos HTTP y selección del negocio activo.
+- `src/app/features/businesses`: listado de negocios y onboarding de creación.
 - `src/app/features/auth`: formularios y estados de autenticación.
 - `src/app/shared`: piezas visuales compartidas.
+- `src/app/shared/loading`: spinner, etiqueta para botones y skeletons reutilizables,
+  vinculados a estados locales de operaciones. Los indicadores gráficos se retrasan
+  150 ms para evitar destellos en respuestas rápidas.
 - `src/app/layouts`: estructuras de autenticación, aplicación y experiencia pública.
 - `src/app/features/foundation`: página provisional reutilizada por las rutas lazy.
 - `src/styles`: tokens visuales globales.
@@ -28,11 +34,25 @@ predeterminada de Angular está desactivada porque no corresponde a este contrat
 Los interceptores no agregan credenciales ni transforman errores fuera de la URL
 base configurada. La configuración de entornos no debe contener secretos.
 
+El router utiliza View Transitions cuando el navegador las admite, con una
+aparición CSS como alternativa. Las animaciones son breves y respetan la
+preferencia de movimiento reducido; no intervienen en los guards ni en las
+peticiones HTTP.
+
 Al iniciar se consulta `/auth/me`: un `401` indica sesión anónima y un fallo
 de conexión o servidor muestra una pantalla de recuperación, sin fingir que la
-sesión expiró. Sin tenant activo se vuelve a `/negocios`; no se selecciona una
-membership automáticamente. El fragmento del enlace de confirmación se captura
-antes de iniciar el router y se elimina de la dirección sin persistir el token.
+sesión expiró. La selección en `/negocios` se confirma con
+`POST /tenants/{tenantId}/select`; la cookie de sesión conserva el contexto y
+`/auth/me` lo recupera después de recargar. El guard compara el negocio solicitado
+con las memberships devueltas por la API y el backend vuelve a validar cada
+operación; el cliente no usa `localStorage` como fuente de autorización. El
+fragmento del enlace de confirmación se captura antes de iniciar el router y se
+elimina de la dirección sin persistir el token.
+
+La creación envía una categoría estable, nombre, slug normalizado y zona horaria
+IANA a `POST /tenants`. Los errores de slug duplicado conservan el formulario y
+permiten corregirlo. La API persiste la categoría nullable para no asignar
+valores arbitrarios a negocios existentes.
 
 La API solo encola la notificación de registro: no se encontró un despachador de
 correo en su código fuente. Para recibir enlaces reales hace falta procesar esa

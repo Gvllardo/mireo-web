@@ -2,7 +2,7 @@ import { Location } from '@angular/common';
 import { provideHttpClient, withInterceptors, withNoXsrfProtection } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
+import { provideRouter, Router, withViewTransitions } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
@@ -32,7 +32,7 @@ describe('Authentication routes', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       providers: [
-        provideRouter(routes),
+        provideRouter(routes, withViewTransitions({ skipInitialTransition: true })),
         provideHttpClient(
           withNoXsrfProtection(),
           withInterceptors([credentialsInterceptor, apiErrorInterceptor, csrfInterceptor]),
@@ -45,6 +45,19 @@ describe('Authentication routes', () => {
   });
   afterEach(() => requests.verify());
 
+  it('shows the public home to an anonymous user without changing protected-route behavior', async () => {
+    const init = firstValueFrom(auth.initialize());
+    requests.expectOne(`${base}/me`).flush(null, { status: 401, statusText: 'Unauthorized' });
+    await init;
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/');
+    expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toContain(
+      'Tu negocio merece una mejor forma de',
+    );
+    await harness.navigateByUrl('/negocios');
+    expect(TestBed.inject(Router).url).toContain('/auth/login?returnTo=');
+  });
+
   it('waits for initialization and allows an authenticated route', async () => {
     const harness = await RouterTestingHarness.create();
     const init = firstValueFrom(auth.initialize());
@@ -53,6 +66,7 @@ describe('Authentication routes', () => {
     requests.expectOne(`${base}/me`).flush(user);
     await init;
     await navigation;
+    requests.expectOne(`${environment.apiBaseUrl}/tenants`).flush([]);
     expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toContain('Tus negocios');
   });
 
@@ -164,8 +178,34 @@ describe('Authentication routes', () => {
     requests.expectOne(`${base}/login`).flush(null, { status: 204, statusText: 'No Content' });
     requests.expectOne(`${base}/csrf`).flush({ requestToken: 'user' });
     requests.expectOne(`${base}/me`).flush(user);
+    await harness.fixture.whenStable();
+    requests.expectOne(`${environment.apiBaseUrl}/tenants`).flush([]);
     await tick();
     harness.detectChanges();
     expect(TestBed.inject(Router).url).toBe('/negocios');
+  });
+
+  it('disables login while pending and restores it after an error', async () => {
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/auth/login');
+    const element = harness.routeNativeElement as HTMLElement;
+    for (const [id, value] of [['email', user.email], ['password', 'Password123!']]) {
+      const input = element.querySelector<HTMLInputElement>(`#${id}`)!;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    }
+    const form = element.querySelector('form')!;
+    const button = form.querySelector<HTMLButtonElement>('button')!;
+    form.dispatchEvent(new Event('submit'));
+    harness.detectChanges();
+    expect(button.disabled).toBe(true);
+    expect(button.querySelector('app-spinner')).toBeTruthy();
+    form.dispatchEvent(new Event('submit'));
+    requests.expectOne(`${base}/csrf`).flush({ requestToken: 'token' });
+    requests.expectOne(`${base}/login`).flush(null, { status: 401, statusText: 'Unauthorized' });
+    harness.detectChanges();
+    expect(button.disabled).toBe(false);
+    expect(button.querySelector('app-spinner')).toBeNull();
+    expect(element.querySelector('[role="alert"]')).toBeTruthy();
   });
 });

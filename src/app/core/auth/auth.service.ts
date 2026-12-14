@@ -14,11 +14,13 @@ import {
 import { environment } from '../../../environments/environment';
 import { ApiError } from '../http/api-error';
 import { CsrfService } from '../http/csrf.service';
+import { TenantCategory } from '../businesses/business-categories';
 
 export interface Membership {
   tenantId: string;
   tenantName: string;
   tenantSlug: string;
+  category: TenantCategory | null;
   role: 'Owner' | 'Administrator' | 'Professional';
   status: 'Active' | 'Inactive';
 }

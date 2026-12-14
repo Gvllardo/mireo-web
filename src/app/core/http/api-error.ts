@@ -3,6 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 export type ApiErrorKind =
   | 'network'
   | 'bad-request'
+  | 'unprocessable'
   | 'unauthorized'
   | 'forbidden'
   | 'not-found'
@@ -18,6 +19,8 @@ function classifyStatus(status: number): ApiErrorKind {
       return 'network';
     case 400:
       return 'bad-request';
+    case 422:
+      return 'unprocessable';
     case 401:
       return 'unauthorized';
     case 403:

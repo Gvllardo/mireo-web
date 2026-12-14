@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient, withInterceptors, withNoXsrfProtection } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { firstValueFrom } from 'rxjs';
 import { App } from './app';
@@ -32,8 +32,17 @@ describe('App', () => {
       id: 'user',
       email: 'user@example.com',
       emailConfirmed: true,
-      activeTenantId: null,
-      memberships: [],
+      activeTenantId: 'tenant-id',
+      memberships: [
+        {
+          tenantId: 'tenant-id',
+          tenantName: 'Mi negocio',
+          tenantSlug: 'mi-negocio',
+          category: 'OtherServices',
+          role: 'Owner',
+          status: 'Active',
+        },
+      ],
     });
     await initialized;
   });
@@ -44,8 +53,9 @@ describe('App', () => {
 
   it('loads each prepared route and the not-found page', async () => {
     const harness = await RouterTestingHarness.create();
+    const requests = TestBed.inject(HttpTestingController);
     const paths: [string, string][] = [
-      ['/', 'Iniciar sesión'],
+      ['/', 'Tu negocio merece una mejor forma de organizarse.'],
       ['/auth/login', 'Iniciar sesión'],
       ['/auth/register', 'Crear cuenta'],
       ['/auth/confirm-email', 'Confirmar correo'],
@@ -64,7 +74,50 @@ describe('App', () => {
 
     for (const [path, title] of paths) {
       await harness.navigateByUrl(path);
+      if (path === '/negocios') {
+        requests.expectOne(`${environment.apiBaseUrl}/tenants`).flush([]);
+      }
       expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toContain(title);
     }
+  });
+
+  it('keeps the home public and connects its navigation to the existing routes', async () => {
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/');
+    const home = harness.routeNativeElement as HTMLElement;
+    const menuButton = home.querySelector<HTMLButtonElement>('.menu-toggle')!;
+    const navigation = home.querySelector<HTMLElement>('#main-navigation')!;
+
+    for (const id of ['caracteristicas', 'como-funciona', 'precios']) {
+      expect(navigation.querySelector(`a[href="#${id}"]`)).toBeTruthy();
+      expect(home.querySelector(`#${id}`)).toBeTruthy();
+    }
+
+    menuButton.click();
+    harness.detectChanges();
+    expect(menuButton.getAttribute('aria-expanded')).toBe('true');
+    expect(navigation.classList.contains('is-open')).toBe(true);
+    menuButton.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    harness.detectChanges();
+    expect(menuButton.getAttribute('aria-expanded')).toBe('false');
+
+    navigation.querySelector<HTMLAnchorElement>('a[href="/auth/register"]')!.click();
+    await harness.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe('/auth/register');
+    await harness.navigateByUrl('/');
+    (harness.routeNativeElement as HTMLElement)
+      .querySelector<HTMLAnchorElement>('a[href="/auth/login"]')!
+      .click();
+    await harness.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe('/auth/login');
+    await harness.navigateByUrl('/');
+    (harness.routeNativeElement as HTMLElement)
+      .querySelector<HTMLAnchorElement>('a[href="/negocios"]')!
+      .click();
+    await harness.fixture.whenStable();
+    TestBed.inject(HttpTestingController)
+      .expectOne(`${environment.apiBaseUrl}/tenants`)
+      .flush([]);
+    expect(TestBed.inject(Router).url).toBe('/negocios');
   });
 });
