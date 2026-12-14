@@ -1,0 +1,24 @@
+.public-layout {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+.public-header {
+  padding: var(--space-6) clamp(1.5rem, 5vw, 4.5rem);
+}
+.public-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-12) var(--space-6);
+}
+.public-main > * {
+  width: min(100%, 35rem);
+}
+.public-footer {
+  padding: var(--space-6);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  text-align: center;
+}

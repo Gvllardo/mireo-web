@@ -1,0 +1,29 @@
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.brand__mark {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  color: var(--color-on-brand);
+  background: var(--color-brand);
+  border-radius: var(--radius-md);
+}
+
+.brand__mark svg {
+  width: 1.8rem;
+}
+.brand__name {
+  font-size: 1.5rem;
+  font-weight: 750;
+  letter-spacing: -0.06em;
+}
+.brand__name span {
+  color: var(--color-brand);
+}

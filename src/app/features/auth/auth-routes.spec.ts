@@ -1,0 +1,171 @@
+import { Location } from '@angular/common';
+import { provideHttpClient, withInterceptors, withNoXsrfProtection } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { firstValueFrom } from 'rxjs';
+import { environment } from '../../../environments/environment';
+import { routes } from '../../app.routes';
+import { AuthService } from '../../core/auth/auth.service';
+import { ConfirmationLinkService } from '../../core/auth/confirmation-link.service';
+import {
+  apiErrorInterceptor,
+  credentialsInterceptor,
+  csrfInterceptor,
+} from '../../core/http/api.interceptors';
+
+const base = `${environment.apiBaseUrl}/auth`;
+const user = {
+  id: 'user',
+  email: 'user@example.com',
+  emailConfirmed: true,
+  activeTenantId: null,
+  memberships: [],
+};
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+describe('Authentication routes', () => {
+  let requests: HttpTestingController;
+  let auth: AuthService;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter(routes),
+        provideHttpClient(
+          withNoXsrfProtection(),
+          withInterceptors([credentialsInterceptor, apiErrorInterceptor, csrfInterceptor]),
+        ),
+        provideHttpClientTesting(),
+      ],
+    });
+    requests = TestBed.inject(HttpTestingController);
+    auth = TestBed.inject(AuthService);
+  });
+  afterEach(() => requests.verify());
+
+  it('waits for initialization and allows an authenticated route', async () => {
+    const harness = await RouterTestingHarness.create();
+    const init = firstValueFrom(auth.initialize());
+    const navigation = harness.navigateByUrl('/negocios');
+    await tick();
+    requests.expectOne(`${base}/me`).flush(user);
+    await init;
+    await navigation;
+    expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toContain('Tus negocios');
+  });
+
+  it('redirects an anonymous session to login with a safe return path', async () => {
+    const init = firstValueFrom(auth.initialize());
+    requests.expectOne(`${base}/me`).flush(null, { status: 401, statusText: 'Unauthorized' });
+    await init;
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/app/tenant/dashboard?view=week');
+    expect(TestBed.inject(Router).url).toContain('/auth/login?returnTo=');
+    expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toContain(
+      'Iniciar sesión',
+    );
+  });
+
+  it('routes an unavailable session to recovery rather than login', async () => {
+    const init = firstValueFrom(auth.initialize());
+    requests.expectOne(`${base}/me`).error(new ProgressEvent('error'));
+    await init;
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/negocios');
+    expect(TestBed.inject(Router).url).toContain('/auth/unavailable');
+    expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toContain(
+      'No pudimos comprobar',
+    );
+  });
+
+  it('removes the confirmation fragment before sending the real request', async () => {
+    const location = TestBed.inject(Location);
+    location.replaceState('/auth/confirm-email#userId=123&token=hello%2Bworld%26more');
+    TestBed.inject(ConfirmationLinkService).capture();
+    expect(location.path(true)).not.toContain('#');
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/auth/confirm-email');
+    expect(TestBed.inject(Router).url).not.toContain('#');
+    requests.expectOne(`${base}/csrf`).flush({ requestToken: 'csrf' });
+    const confirmation = requests.expectOne(`${base}/confirm-email`);
+    expect(confirmation.request.body).toEqual({ userId: '123', token: 'hello+world&more' });
+    expect(confirmation.request.headers.get('X-CSRF-TOKEN')).toBe('csrf');
+    confirmation.flush(null, { status: 204, statusText: 'No Content' });
+    harness.detectChanges();
+    expect(harness.routeNativeElement?.textContent).toContain('Tu correo está confirmado');
+  });
+
+  it('validates registration and displays a generic acknowledgement', async () => {
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/auth/register');
+    const element = harness.routeNativeElement as HTMLElement;
+    const form = element.querySelector('form')!;
+    form.dispatchEvent(new Event('submit'));
+    harness.detectChanges();
+    expect(element.textContent).toContain('Introduce un correo válido');
+    requests.expectNone(`${base}/register`);
+    const set = (id: string, value: string) => {
+      const input = element.querySelector<HTMLInputElement>(`#${id}`)!;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    };
+    set('email', 'user@example.com');
+    set('password', 'Password123!');
+    set('confirmation', 'Password123!');
+    form.dispatchEvent(new Event('submit'));
+    requests.expectOne(`${base}/csrf`).flush({ requestToken: 'token' });
+    requests
+      .expectOne(`${base}/register`)
+      .flush(
+        { message: 'If the address can be registered' },
+        { status: 202, statusText: 'Accepted' },
+      );
+    harness.detectChanges();
+    expect(element.textContent).toContain('Si la dirección puede registrarse');
+  });
+
+  it('lets the user retry confirmation after a CSRF failure without replaying it automatically', async () => {
+    TestBed.inject(Location).replaceState('/auth/confirm-email#userId=123&token=token');
+    TestBed.inject(ConfirmationLinkService).capture();
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/auth/confirm-email');
+    requests.expectOne(`${base}/csrf`).flush({ requestToken: 'old' });
+    requests
+      .expectOne(`${base}/confirm-email`)
+      .flush({ code: 'csrf_validation_failed' }, { status: 400, statusText: 'Bad Request' });
+    harness.detectChanges();
+    expect(harness.routeNativeElement?.textContent).toContain('verificación de seguridad');
+    requests.expectNone(`${base}/confirm-email`);
+    harness.routeNativeElement?.querySelector('button')?.click();
+    requests.expectOne(`${base}/csrf`).flush({ requestToken: 'new' });
+    const retry = requests.expectOne(`${base}/confirm-email`);
+    expect(retry.request.headers.get('X-CSRF-TOKEN')).toBe('new');
+    retry.flush(null, { status: 204, statusText: 'No Content' });
+    harness.detectChanges();
+    expect(harness.routeNativeElement?.textContent).toContain('Tu correo está confirmado');
+  });
+
+  it('submits the login form and routes a user without an active tenant to businesses', async () => {
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/auth/login?returnTo=%2Fapp%2Ftenant%2Fdashboard');
+    const element = harness.routeNativeElement as HTMLElement;
+    for (const [id, value] of [
+      ['email', user.email],
+      ['password', 'Password123!'],
+    ]) {
+      const input = element.querySelector<HTMLInputElement>(`#${id}`)!;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    }
+    element.querySelector('form')!.dispatchEvent(new Event('submit'));
+    requests.expectOne(`${base}/csrf`).flush({ requestToken: 'anon' });
+    requests.expectOne(`${base}/login`).flush(null, { status: 204, statusText: 'No Content' });
+    requests.expectOne(`${base}/csrf`).flush({ requestToken: 'user' });
+    requests.expectOne(`${base}/me`).flush(user);
+    await tick();
+    harness.detectChanges();
+    expect(TestBed.inject(Router).url).toBe('/negocios');
+  });
+});

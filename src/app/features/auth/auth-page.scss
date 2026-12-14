@@ -1,0 +1,91 @@
+:host {
+  display: block;
+  width: 100%;
+}
+.auth-page {
+  width: 100%;
+}
+.eyebrow {
+  color: var(--color-brand);
+  font-size: var(--font-size-xs);
+  font-weight: 750;
+  letter-spacing: 0.13em;
+}
+h1 {
+  margin: var(--space-4) 0 var(--space-3);
+  font-size: clamp(2.2rem, 5vw, 3rem);
+  letter-spacing: -0.05em;
+  line-height: 1.1;
+}
+.intro {
+  color: var(--color-text-secondary);
+  line-height: 1.6;
+  margin: 0 0 var(--space-8);
+}
+form {
+  display: grid;
+  gap: var(--space-5);
+}
+.field {
+  display: grid;
+  gap: var(--space-2);
+}
+label {
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+}
+input {
+  width: 100%;
+  min-height: 3.2rem;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-background);
+  color: var(--color-text);
+  transition:
+    border-color var(--transition-fast),
+    background-color var(--transition-fast);
+}
+input:focus {
+  background: var(--color-surface);
+  border-color: var(--color-brand-dark);
+}
+input[aria-invalid='true'] {
+  border-color: var(--color-error);
+}
+.hint {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  margin: 0;
+}
+.error {
+  color: var(--color-error);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  margin: 0;
+}
+.alert {
+  padding: var(--space-4);
+  background: var(--color-brand-soft);
+  border: 1px solid var(--color-brand-border);
+  border-radius: var(--radius-md);
+}
+.button {
+  width: 100%;
+}
+.foot {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  margin-top: var(--space-6);
+}
+a {
+  color: var(--color-brand-dark);
+  font-weight: 700;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+.status {
+  line-height: 1.6;
+  color: var(--color-text-secondary);
+}
