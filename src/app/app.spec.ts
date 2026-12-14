@@ -93,6 +93,8 @@ describe('App', () => {
         for (const request of requests.match((req) => req.url.includes('/tenants/tenant-id/') && req.method === 'GET')) {
           request.flush({ items: [], page: 1, pageSize: 100, totalCount: 0 });
         }
+        requests.expectOne((req) => req.url.endsWith('/tenants/tenant-id/bookings') && req.params.get('status') === 'Confirmed')
+          .flush({ items: [], page: 1, pageSize: 100, totalCount: 0 });
         harness.detectChanges();
       }
       if (path === '/app/tenant-id/services') {

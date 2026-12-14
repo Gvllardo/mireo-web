@@ -70,6 +70,11 @@ describe('Business selection and onboarding', () => {
     )) {
       request.flush({ items: [], page: 1, pageSize: 100, totalCount: 0 });
     }
+    for (const request of requests.match((req) =>
+      req.method === 'GET' && /\/tenants\/[^/]+\/bookings$/.test(req.url) && req.params.get('status') === 'Confirmed',
+    )) {
+      request.flush({ items: [], page: 1, pageSize: 100, totalCount: 0 });
+    }
     requests.verify();
   });
 
@@ -334,6 +339,8 @@ describe('Direct workspace startup', () => {
     )) {
       request.flush({ items: [], page: 1, pageSize: 100, totalCount: 0 });
     }
+    requests.expectOne((req) => req.url.endsWith(`/tenants/${business.tenantId}/bookings`) && req.params.get('status') === 'Confirmed')
+      .flush({ items: [], page: 1, pageSize: 100, totalCount: 0 });
     requests.verify();
   });
 });

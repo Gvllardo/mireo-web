@@ -361,13 +361,100 @@ describe('Agenda', () => {
     expect(element.textContent).toContain('Nuevo nombre');
     click(element, 'Aprobar cambio');
     harness.detectChanges();
-    click(element, 'Confirmar');
+    click(element, 'Sí, aprobar cambio');
     requests.expectOne(`${base}/bookings/one/change-requests/change/approve`).flush(booking);
     getBookings().flush(page([booking]));
     requests.expectOne((req) => req.url === `${base}/bookings/one/change-requests`).flush(page([{ ...change, status: 'Applied' }]));
     harness.detectChanges();
     expect(notices()).toContain('Los cambios se guardaron');
     expect(element.querySelectorAll('.change button').length).toBe(0);
+  });
+
+  it('confirma el horario solicitado y conserva el diálogo ante errores de aprobación o rechazo', async () => {
+    const harness = await open();
+    managerContext('UTC');
+    getBookings().flush(page([booking]));
+    setDate(harness, '2020-01-02');
+    const element = harness.routeNativeElement as HTMLElement;
+    element.querySelector<HTMLButtonElement>('.booking')!.click();
+    harness.detectChanges();
+    const change = {
+      id: 'change', requestedByType: 'Customer', status: 'Pending',
+      requestedStartAt: '2027-01-03T18:16:00Z', requestedEndAt: '2027-01-03T19:16:00Z',
+      requestedCustomerName: null, requestedCustomerEmail: null, requestedCustomerPhone: null,
+      reason: null, expiresAt: '2030-01-01T00:00:00Z',
+    };
+    requests.expectOne((req) => req.url === `${base}/bookings/one/change-requests`).flush(page([change]));
+    harness.detectChanges();
+    click(element, 'Aprobar cambio');
+    harness.detectChanges();
+    let dialog = element.querySelector<HTMLElement>('[role=alertdialog]')!;
+    expect(dialog.textContent).toContain('18:16');
+    expect(dialog.textContent).toContain('horario anterior dejará de estar vigente');
+    expect(element.querySelector('[inert]')).toBeTruthy();
+    const buttons = dialog.querySelectorAll<HTMLButtonElement>('button');
+    buttons[0].focus();
+    buttons[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }));
+    expect(document.activeElement).toBe(buttons[1]);
+    buttons[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+    expect(document.activeElement).toBe(buttons[0]);
+    requests.expectNone(`${base}/bookings/one/change-requests/change/approve`);
+    click(dialog, 'Sí, aprobar cambio');
+    harness.detectChanges();
+    expect(dialog.querySelector<HTMLButtonElement>('.button')!.disabled).toBe(true);
+    expect(dialog.textContent).toContain('Guardando');
+    requests.expectOne(`${base}/bookings/one/change-requests/change/approve`)
+      .flush(null, { status: 409, statusText: 'Conflict' });
+    harness.detectChanges();
+    expect(dialog.textContent).toContain('No pudimos guardar los cambios');
+    requests.expectNone(`${base}/bookings/one/change-requests`);
+    click(dialog, 'Cancelar');
+    harness.detectChanges();
+    click(element, 'Rechazar cambio');
+    harness.detectChanges();
+    dialog = element.querySelector<HTMLElement>('[role=alertdialog]')!;
+    expect(dialog.textContent).toContain('conservará su horario actual');
+    click(dialog, 'Sí, rechazar cambio');
+    requests.expectOne(`${base}/bookings/one/change-requests/change/reject`)
+      .flush({ ...change, status: 'Rejected' });
+    getBookings().flush(page([booking]));
+    requests.expectOne((req) => req.url === `${base}/bookings/one/change-requests`)
+      .flush(page([{ ...change, status: 'Rejected' }]));
+    harness.detectChanges();
+    expect(element.querySelector('[role=alertdialog]')).toBeNull();
+    expect(element.querySelector('.status--Rejected')?.textContent).toContain('Rechazada');
+  });
+
+  it('presenta vencimientos relativos en la zona del negocio y diferencia estados', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2027-01-02T12:00:00Z'));
+    const harness = await open();
+    managerContext('America/Santiago');
+    getBookings().flush(page([booking]));
+    setDate(harness);
+    const element = harness.routeNativeElement as HTMLElement;
+    element.querySelector<HTMLButtonElement>('.booking')!.click();
+    harness.detectChanges();
+    const change = {
+      requestedByType: 'Customer', requestedStartAt: null, requestedEndAt: null,
+      requestedCustomerName: null, requestedCustomerEmail: null, requestedCustomerPhone: null, reason: null,
+    };
+    requests.expectOne((req) => req.url === `${base}/bookings/one/change-requests`).flush(page([
+      { ...change, id: 'today', status: 'Pending', expiresAt: '2027-01-02T21:16:00Z' },
+      { ...change, id: 'tomorrow', status: 'Pending', expiresAt: '2027-01-03T21:16:00Z' },
+      { ...change, id: 'later', status: 'Rejected', expiresAt: '2027-01-05T21:16:00Z' },
+      { ...change, id: 'expired', status: 'Expired', expiresAt: '2026-12-30T21:16:00Z' },
+      { ...change, id: 'applied', status: 'Applied', expiresAt: '2027-01-03T21:16:00Z' },
+    ]));
+    harness.detectChanges();
+    const changes = element.querySelectorAll('.change');
+    expect(changes[0].textContent).toContain('Vence hoy a las 18:16');
+    expect(changes[1].textContent).toContain('Vence mañana a las 18:16');
+    expect(changes[2].textContent).toContain('5 de enero de 2027');
+    expect(changes[0].querySelector('.status--Pending')).toBeTruthy();
+    expect(changes[4].querySelector('.status--Applied')).toBeTruthy();
+    expect(changes[2].querySelector('.status--Rejected')).toBeTruthy();
+    expect(changes[3].querySelector('.status--Expired')).toBeTruthy();
   });
 
   it('abre un diálogo accesible y cierra con botón, Escape o fondo, restaurando foco y scroll', async () => {

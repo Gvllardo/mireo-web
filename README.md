@@ -86,7 +86,9 @@ pantalla no ofrece esa gestión a profesionales.
 el perfil publicado, sin requerir sesión. El flujo obtiene los servicios y la
 configuración de `GET /public/tenants/{slug}/booking-options`, consulta cada
 fecha mediante `GET /public/tenants/{slug}/availability` y envía la solicitud
-con `POST /public/businesses/{slug}/bookings`. El teléfono es opcional.
+con `POST /public/businesses/{slug}/bookings`. El teléfono y las observaciones
+son opcionales. La API asigna automáticamente al profesional elegible; no hay
+un contrato público para elegir a una persona.
 Las rutas existentes tienen prioridad sobre `/:slug`: por ejemplo, los slugs
 `negocios` y `bookings` deben accederse mediante `/reservar/{slug}`. El backend
 no reserva esos nombres al crear negocios.
@@ -102,10 +104,20 @@ la lista. Las mutaciones usan el interceptor CSRF existente y no se reintentan
 automáticamente. Un fallo de red o servidor durante la creación deja el resultado
 incierto: se recomienda contactar al negocio antes de volver a solicitar.
 
-La confirmación muestra el identificador de referencia, pero todavía no existe
-una pantalla de seguimiento del cliente. El token de acceso recibido se descarta
-y no se guarda ni se incorpora a la URL. El worker de correo del backend aún no
-entrega notificaciones de reserva; no se promete un correo de seguimiento.
+La confirmación ofrece abrir el seguimiento en `/seguimiento/{bookingId}/{slug}`.
+Al abrir el seguimiento desde la confirmación, el token pasa directamente por
+memoria; al copiar un enlace seguro se incluye en el fragmento de la URL. La
+página captura y elimina ese fragmento del historial, y usa el header
+`X-Booking-Access-Token` solo con las rutas públicas de reservas de la API. No se
+guarda en `localStorage` ni `sessionStorage`. Desde el seguimiento se pueden
+consultar el estado y el historial de cambios, copiar un enlace seguro a demanda,
+cancelar cuando las reglas del negocio lo permiten y solicitar otro horario.
+El horario original sigue vigente hasta que el negocio aprueba el cambio. Los
+tokens inválidos, expirados o revocados no revelan información de la reserva.
+Los tokens solo permanecen en memoria mientras la pestaña está abierta; el
+cliente puede copiar voluntariamente el enlace seguro para conservarlo. El
+worker de correo del backend aún no entrega notificaciones de reserva, por lo
+que no se promete un correo de seguimiento.
 
 La agenda ofrece vistas diaria y semanal, navegación, filtros locales por fecha,
 estado y profesional, detalle y solicitudes de cambio. Owner y Administrator
@@ -130,7 +142,14 @@ en el backend, paginación consistente y acceso a zona horaria o identificador
 profesional desde la sesión. No existe un listado global de cambios pendientes.
 
 El dashboard consulta `GET /tenants/{id}/configuration`, `/professionals` y
-`/bookings` (también con `status=Pending`), y recorre todas las páginas. Los
+`/bookings` (también con `status=Pending`), y recorre todas las páginas. Para
+propietarios y administradores muestra por separado las solicitudes de cambio
+del cliente en estado `Pending`: consulta las reservas pendientes y confirmadas
+y sus `/bookings/{bookingId}/change-requests`, con hasta cinco consultas de
+historial simultáneas. Si alguna consulta falla, muestra un error en lugar de un
+contador parcial. Las reservas nuevas conservan su propio contador. El detalle
+ofrece confirmaciones accesibles antes de aprobar o rechazar cambios y muestra
+su vencimiento en la zona horaria del negocio. Los
 propietarios y administradores pueden aprobar o rechazar reservas pendientes
 con `POST /tenants/{id}/bookings/{bookingId}/approve` o `/reject`. La API
 revalida el rol y el estado. Profesionales solo ven sus reservas asignadas y no
@@ -139,8 +158,9 @@ se muestra la fecha de las solicitudes en UTC y se omiten las métricas diarias.
 No hay filtro de fecha ni resumen agregado de reservas en la API; recuperar
 todo el historial puede resultar costoso y la paginación no garantiza una
 instantánea consistente si los datos cambian durante la consulta. Tampoco hay
-un listado global de solicitudes de cambio: esta pantalla muestra solicitudes
-de reserva pendientes, no cambios pendientes. Es recomendable incorporar
+un listado global de solicitudes de cambio; por ello la sección debe recorrer
+las reservas activas y sus historiales, lo que puede resultar costoso a gran
+escala y no constituye una instantánea consistente. Es recomendable incorporar
 consultas agregadas y filtradas por rango de fechas, y acceso seguro a la zona
 horaria para profesionales, antes de escalar el volumen.
 

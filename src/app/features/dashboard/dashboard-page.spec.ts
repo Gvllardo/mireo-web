@@ -3,11 +3,12 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, Observable, of, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { routes } from '../../app.routes';
 import { AuthService, Membership } from '../../core/auth/auth.service';
 import { NotificationService } from '../../core/notifications/notification.service';
+import { BookingService, PendingBookingChange } from '../../core/bookings/booking.service';
 
 const api = environment.apiBaseUrl;
 const base = `${api}/tenants/tenant`;
@@ -16,7 +17,7 @@ const page = <T>(items: T[], totalCount = items.length, pageNumber = 1) =>
   ({ items, page: pageNumber, pageSize: 100, totalCount });
 const today = new Date().toISOString().slice(0, 10);
 const booking = (id: string, hour: string, status: 'Pending' | 'Confirmed') => ({
-  id, customerName: `Cliente ${id}`, serviceName: 'Corte', staffMemberId: 'staff',
+  id, serviceId: 'service', customerName: `Cliente ${id}`, serviceName: 'Corte', staffMemberId: 'staff',
   startAt: `${today}T${hour}:00:00Z`, endAt: `${today}T${hour}:30:00Z`, status,
   customerEmail: 'cliente@example.com', customerPhone: '123', customerNotes: null,
   cancellationReasonText: null, durationMinutesAtBooking: 30, priceAtBooking: 16000, currencyAtBooking: 'CLP',
@@ -25,11 +26,12 @@ const booking = (id: string, hour: string, status: 'Pending' | 'Confirmed') => (
 describe('Dashboard', () => {
   let requests: HttpTestingController;
 
-  async function open(role: Membership['role'] = 'Owner') {
+  async function open(role: Membership['role'] = 'Owner', changeRequests: Observable<PendingBookingChange[]> = of([])) {
     TestBed.configureTestingModule({
       providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
     });
     requests = TestBed.inject(HttpTestingController);
+    vi.spyOn(TestBed.inject(BookingService), 'pendingCustomerChanges').mockReturnValue(changeRequests);
     const initialized = firstValueFrom(TestBed.inject(AuthService).initialize());
     requests.expectOne(`${api}/auth/me`).flush({
       id: 'user', email: 'user@example.com', emailConfirmed: true, activeTenantId: 'tenant',
@@ -73,13 +75,87 @@ describe('Dashboard', () => {
     expect(element.textContent).toContain('Mi negocio');
     expect(element.querySelectorAll('.metric')[0].textContent).toContain('2');
     expect(element.querySelectorAll('.metric')[1].textContent).toContain('1');
-    expect(element.querySelectorAll('.metric')[2].textContent).toContain('1');
+    expect(element.querySelectorAll('.metric')[2].textContent).toContain('0');
     const rows = element.querySelectorAll('.booking');
     expect(rows[0].textContent).toContain('Cliente mañana');
     expect(rows[1].textContent).toContain('Cliente tarde');
     expect(rows[0].textContent?.replace(/\s+/g, ' ')).toContain('Corte · Ana');
+    expect(element.querySelector('[aria-labelledby="pending-title"]')?.textContent).toContain('Cliente mañana');
+    expect(element.querySelector('[aria-labelledby="pending-changes-title"]')?.textContent).toContain('No hay solicitudes de cambio pendientes');
+    expect(element.textContent).not.toContain('Próximamente en tu espacio');
+    expect(element.textContent).not.toContain('Confirmadas hoy');
     expect(element.querySelector('nav[aria-label="Espacio de trabajo"] a[aria-current="page"]')?.textContent).toContain('Inicio');
     expect(element.querySelector('a[href="/negocios"]')).toBeTruthy();
+  });
+
+  it('distingue cambios pendientes de reservas nuevas y abre el detalle para resolverlos', async () => {
+    const current = booking('confirmed', '16', 'Confirmed');
+    const change: PendingBookingChange['change'] = {
+      id: 'change', requestedByType: 'Customer', status: 'Pending',
+      requestedStartAt: `${today}T18:00:00Z`, requestedEndAt: null,
+      requestedCustomerName: null, requestedCustomerEmail: null, requestedCustomerPhone: null,
+      reason: null, expiresAt: '2030-01-01T00:00:00Z',
+    };
+    const harness = await open('Owner', of([{ booking: current, change }]));
+    managersContext();
+    getBookings().flush(page([current]));
+    getBookings('Pending').flush(page([]));
+    harness.detectChanges();
+    const element = harness.routeNativeElement as HTMLElement;
+    expect(element.querySelectorAll('.metric')[1].textContent).toContain('0');
+    expect(element.querySelectorAll('.metric')[2].textContent).toContain('1');
+    expect(element.querySelector('[aria-labelledby="pending-title"]')?.textContent).toContain('No tienes solicitudes pendientes');
+    const section = element.querySelector<HTMLElement>('[aria-labelledby="pending-changes-title"]')!;
+    expect(section.querySelector('.count')?.getAttribute('aria-label')).toBe('1 solicitud de cambio pendiente');
+    expect(section.textContent).toContain('Cliente confirmed');
+    expect(section.textContent).toContain('Corte');
+    expect(section.textContent).toContain('Horario actual:');
+    expect(section.textContent).toContain('Horario solicitado:');
+    section.querySelector<HTMLButtonElement>('button')!.click();
+    harness.detectChanges();
+    requests.expectOne((req) => req.url === `${base}/bookings/confirmed/change-requests`).flush(page([change]));
+    harness.detectChanges();
+    expect(element.querySelector('[role=dialog]')?.textContent).toContain('Aprobar cambio');
+  });
+
+  it('agrupa solicitudes de reserva y cambios bajo Por revisar sin mezclarlos', async () => {
+    const pending = booking('nueva', '12', 'Pending');
+    const current = booking('cambio', '16', 'Confirmed');
+    const change: PendingBookingChange['change'] = {
+      id: 'change', requestedByType: 'Customer', status: 'Pending', requestedStartAt: null, requestedEndAt: null,
+      requestedCustomerName: 'Otro nombre', requestedCustomerEmail: null, requestedCustomerPhone: null,
+      reason: null, expiresAt: '2030-01-01T00:00:00Z',
+    };
+    const harness = await open('Administrator', of([{ booking: current, change }]));
+    managersContext();
+    getBookings().flush(page([pending, current]));
+    getBookings('Pending').flush(page([pending]));
+    harness.detectChanges();
+    const element = harness.routeNativeElement as HTMLElement;
+    const review = element.querySelector<HTMLElement>('[aria-labelledby="review-title"]')!;
+    const reservations = review.querySelector<HTMLElement>('[aria-labelledby="pending-title"]')!;
+    const changes = review.querySelector<HTMLElement>('[aria-labelledby="pending-changes-title"]')!;
+    expect(review.querySelectorAll('.review-group')).toHaveLength(2);
+    expect(reservations.textContent).toContain('Cliente nueva');
+    expect(reservations.textContent).not.toContain('Cliente cambio');
+    expect(changes.textContent).toContain('Cliente cambio');
+    expect(changes.textContent).toContain('sin cambio de horario');
+    expect(changes.textContent).not.toContain('Cliente nueva');
+    expect(element.querySelectorAll('.metric')[1].textContent).toContain('1');
+    expect(element.querySelectorAll('.metric')[2].textContent).toContain('1');
+  });
+
+  it('muestra errores independientes al cargar cambios sin alterar las métricas', async () => {
+    const harness = await open('Owner', throwError(() => new Error('network')));
+    managersContext();
+    getBookings().flush(page([]));
+    getBookings('Pending').flush(page([]));
+    harness.detectChanges();
+    const element = harness.routeNativeElement as HTMLElement;
+    expect(element.querySelectorAll('.metric')[1].textContent).toContain('0');
+    expect(element.querySelectorAll('.metric')[2].textContent).toContain('No disponible');
+    expect(element.querySelector('[aria-labelledby="pending-changes-title"]')?.textContent)
+      .toContain('No pudimos cargar todas las solicitudes de cambio');
   });
 
   it('muestra estados vacíos y permite recuperar fallos de secciones independientes', async () => {
@@ -96,6 +172,8 @@ describe('Dashboard', () => {
     getBookings().flush(page([]));
     harness.detectChanges();
     expect(element.textContent).toContain('No hay reservas para hoy');
+    expect(element.textContent).toContain('No hay solicitudes de cambio pendientes');
+    expect(element.querySelectorAll('.review-group .empty')).toHaveLength(0);
   });
 
   it('aprueba y rechaza con confirmación, evita duplicados y actualiza datos', async () => {
@@ -196,6 +274,9 @@ describe('Dashboard', () => {
     expect(element.textContent).not.toContain('(UTC)');
     expect(element.textContent).not.toContain('Necesitamos la zona horaria');
     expect(element.querySelector('.request-actions')).toBeNull();
+    expect(element.querySelector('[aria-labelledby="pending-changes-title"]')).toBeNull();
+    expect(element.querySelectorAll('.metric')).toHaveLength(2);
+    expect(TestBed.inject(BookingService).pendingCustomerChanges).not.toHaveBeenCalled();
     requests.expectNone(`${base}/configuration`);
     requests.expectNone((req) => req.url === `${base}/professionals`);
   });
@@ -215,8 +296,8 @@ describe('Dashboard', () => {
     harness.detectChanges();
     const element = harness.routeNativeElement as HTMLElement;
     expect(element.querySelectorAll('.metric')[0].textContent).toContain('1');
-    expect(element.querySelectorAll('.metric')[2].textContent).toContain('1');
     expect(element.querySelector('.booking')?.textContent).toContain('16:30');
+    expect(element.querySelector('.booking .status')?.textContent).toContain('Confirmada');
     expect(element.querySelector('.booking')?.textContent).toContain('Cliente actual');
     expect(element.textContent).not.toContain('Cliente otro');
     expect(element.textContent).not.toContain('Necesitamos la zona horaria');
@@ -234,7 +315,8 @@ describe('Dashboard', () => {
     getBookings('Pending').flush(page([]));
     harness.detectChanges();
     const element = harness.routeNativeElement as HTMLElement;
-    expect(element.querySelectorAll('.metric')[3].textContent).toContain('16:30');
+    expect(element.querySelector('.booking')?.textContent).toContain('16:30');
+    expect(element.querySelector('.booking .next-label')?.textContent).toContain('Próxima reserva');
     vi.setSystemTime(new Date('2026-12-15T03:00:00Z'));
     vi.advanceTimersByTime(60_000);
     const next = getBookings();
@@ -242,7 +324,7 @@ describe('Dashboard', () => {
     next.flush(page([]));
     harness.detectChanges();
     expect(element.querySelectorAll('.metric')[0].textContent).toContain('0');
-    expect(element.querySelectorAll('.metric')[2].textContent).toContain('0');
+    expect(element.querySelector('.next-label')).toBeNull();
     expect(element.textContent).toContain('No hay reservas para hoy');
   });
 
@@ -358,7 +440,7 @@ describe('Dashboard', () => {
       .find((button) => button.textContent?.trim() === label)!.click();
     click('Aprobar cambio');
     harness.detectChanges();
-    click('Confirmar');
+    click('Sí, aprobar cambio');
     requests.expectOne(`${base}/bookings/1/change-requests/change/approve`).flush({ ...change, status: 'Applied' });
     const updated = { ...pending, customerName: 'Cliente actualizado' };
     getBookings().flush(page([]));

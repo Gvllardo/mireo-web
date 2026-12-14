@@ -35,25 +35,19 @@
         } @else { <p>No disponible</p> }
       </article>
       <article class="metric">
-        <h3>Solicitudes pendientes</h3>
+        <h3>Solicitudes de reserva pendientes</h3>
         @if (pendingState() === 'loading') { <span class="metric-loading" role="status">Cargando…</span> }
         @else if (pendingState() === 'ready') { <strong>{{ pending().length }}</strong><p>Por revisar</p> }
         @else { <p>No disponible</p> }
       </article>
-      <article class="metric">
-        <h3>Confirmadas hoy</h3>
-        @if (zoneState() === 'loading' || (zone() && bookingsState() === 'loading')) { <span class="metric-loading" role="status">Cargando…</span> }
-        @else if (bookingsState() === 'ready' && zone()) { <strong>{{ confirmedCount() }}</strong><p>Reservas confirmadas</p> }
-        @else { <p>No disponible</p> }
-      </article>
-      <article class="metric">
-        <h3>Próxima reserva de hoy</h3>
-        @if (zoneState() === 'loading' || (zone() && bookingsState() === 'loading')) { <span class="metric-loading" role="status">Cargando…</span> }
-        @else if (bookingsState() === 'ready' && zone()) {
-          @if (nextBooking(); as next) { <strong class="metric-time">{{ formatTime(next.startAt) }}</strong><p>{{ next.customerName }}</p> }
-          @else { <p>Sin próximas reservas hoy</p> }
-        } @else { <p>No disponible</p> }
-      </article>
+      @if (canManage()) {
+        <article class="metric">
+          <h3>Solicitudes de cambio pendientes</h3>
+          @if (changesState() === 'loading') { <span class="metric-loading" role="status">Cargando…</span> }
+          @else if (changesState() === 'ready') { <strong>{{ pendingChanges().length }}</strong><p>Por revisar</p> }
+          @else { <p>No disponible</p> }
+        </article>
+      }
     </div>
   </section>
 
@@ -67,13 +61,13 @@
       } @else if (!zone()) {
         <div class="empty"><p>Necesitamos la zona horaria del negocio para mostrar la agenda de hoy.</p></div>
       } @else if (today().length === 0) {
-        <div class="empty"><span class="empty-mark" aria-hidden="true">✳</span><h3>Tu agenda está despejada</h3><p>No hay reservas para hoy.</p></div>
+        <div class="empty"><h3>Tu agenda está despejada</h3><p>No hay reservas para hoy.</p></div>
       } @else {
         <div class="booking-list">
           @for (booking of today(); track booking.id) {
             <button type="button" class="booking" (click)="selected.set(booking)" [attr.aria-label]="'Ver reserva de ' + booking.customerName">
               <time class="booking-time" [attr.datetime]="booking.startAt">{{ formatTime(booking.startAt) }}</time>
-              <span class="booking-info"><strong>{{ booking.customerName }}</strong><span>{{ booking.serviceName }} @if (professionalName(booking.staffMemberId); as name) { · {{ name }} }</span></span>
+              <span class="booking-info"><strong>{{ booking.customerName }}</strong><span>{{ booking.serviceName }} @if (professionalName(booking.staffMemberId); as name) { · {{ name }} }</span>@if (nextBooking()?.id === booking.id) { <span class="next-label">Próxima reserva</span> }</span>
               <span class="status" [class.status--pending]="booking.status === 'Pending'" [class.status--confirmed]="booking.status === 'Confirmed'">{{ statusLabel(booking.status) }}</span>
             </button>
           }
@@ -81,20 +75,24 @@
       }
     </section>
 
-    <section class="panel" aria-labelledby="pending-title" tabindex="-1">
-      <div class="section-heading"><div><p class="eyebrow">PARA PRESTAR ATENCIÓN</p><h2 id="pending-title">Solicitudes pendientes</h2></div></div>
+    <section class="panel review" aria-labelledby="review-title" tabindex="-1">
+      <div class="section-heading"><div><p class="eyebrow">PARA PRESTAR ATENCIÓN</p><h2 id="review-title">Por revisar</h2></div></div>
+      <section class="review-group" aria-labelledby="pending-title" tabindex="-1">
+      <div class="group-heading"><h3 id="pending-title">Solicitudes de reserva</h3>
+        @if (pendingState() === 'ready') { <span class="count" [attr.aria-label]="pending().length + (pending().length === 1 ? ' solicitud de reserva pendiente' : ' solicitudes de reserva pendientes')">{{ pending().length }}</span> }
+      </div>
       @if (pendingState() === 'loading') {
-        <p role="status">Cargando solicitudes…</p><app-skeleton variant="list" />
+        <p class="group-message" role="status">Cargando solicitudes…</p><app-skeleton variant="list" />
       } @else if (pendingState() === 'error') {
-        <div class="empty" role="alert"><p>No pudimos cargar las solicitudes.</p><button class="text-button" type="button" (click)="loadPending()">Intentar de nuevo</button></div>
+        <div class="group-message" role="alert"><p>No pudimos cargar las solicitudes.</p><button class="text-button" type="button" (click)="loadPending()">Intentar de nuevo</button></div>
       } @else if (pending().length === 0) {
-        <div class="empty"><span class="empty-mark" aria-hidden="true">✓</span><h3>Todo al día</h3><p>No tienes solicitudes pendientes.</p></div>
+        <p class="group-message">No tienes solicitudes pendientes.</p>
       } @else {
         <div class="request-list">
           @for (booking of pending(); track booking.id) {
             <article class="request">
               <button class="request-detail" type="button" (click)="selected.set(booking)" [attr.aria-label]="'Ver reserva de ' + booking.customerName">
-                <span class="request-top"><strong>{{ booking.customerName }}</strong><span class="status status--pending">Pendiente</span></span>
+                <strong>{{ booking.customerName }}</strong>
                 <span>{{ booking.serviceName }} @if (professionalName(booking.staffMemberId); as name) { · {{ name }} }</span>
                 <span><time [attr.datetime]="booking.startAt">{{ formatTime(booking.startAt, true) }}</time> @if (!zone()) { (UTC) }</span>
               </button>
@@ -119,15 +117,49 @@
           }
         </div>
       }
+      </section>
+      @if (canManage()) {
+        <section class="review-group" aria-labelledby="pending-changes-title" tabindex="-1">
+          <div class="group-heading">
+            <h3 id="pending-changes-title">Solicitudes de cambio</h3>
+            @if (changesState() === 'ready') { <span class="count" [attr.aria-label]="pendingChanges().length + (pendingChanges().length === 1 ? ' solicitud de cambio pendiente' : ' solicitudes de cambio pendientes')">{{ pendingChanges().length }}</span> }
+          </div>
+          @if (changesState() === 'loading') {
+            <p class="group-message" role="status">Cargando solicitudes de cambio…</p><app-skeleton variant="list" />
+          } @else if (changesState() === 'error') {
+            <div class="group-message" role="alert">
+              <p>No pudimos cargar todas las solicitudes de cambio.</p>
+              <button class="text-button" type="button" (click)="retryChanges()">Intentar de nuevo</button>
+            </div>
+          } @else if (pendingChanges().length === 0) {
+            <p class="group-message">No hay solicitudes de cambio pendientes.</p>
+          } @else {
+            <div class="request-list">
+              @for (entry of pendingChanges(); track entry.change.id) {
+                <article class="request">
+                  <button class="request-detail" type="button" (click)="selected.set(entry.booking)"
+                    [attr.aria-label]="'Ver solicitud de cambio de ' + entry.booking.customerName">
+                    <strong>{{ entry.booking.customerName }}</strong>
+                    <span>{{ entry.booking.serviceName }}</span>
+                    <span>Horario actual: <time [attr.datetime]="entry.booking.startAt">{{ formatTime(entry.booking.startAt, true) }}</time> @if (!zone()) { (UTC) }</span>
+                    @if (entry.change.requestedStartAt; as requested) {
+                      <span>Horario solicitado: <time [attr.datetime]="requested">{{ formatTime(requested, true) }}</time> @if (!zone()) { (UTC) }</span>
+                    } @else {
+                      <span>Solicitud de datos de contacto (sin cambio de horario)</span>
+                    }
+                    <span>Ver detalle y resolver →</span>
+                  </button>
+                </article>
+              }
+            </div>
+          }
+        </section>
+      }
     </section>
   </div>
   @if (canManage() && professionalsState() === 'error') {
     <p class="notice" role="alert">No pudimos cargar los nombres de profesionales. <button class="text-button" type="button" (click)="loadProfessionals()">Reintentar</button></p>
   }
-  <section class="coming" aria-labelledby="coming-title">
-    <p class="eyebrow">TU NEGOCIO, EN UN SOLO LUGAR</p><h2 id="coming-title">Próximamente en tu espacio</h2>
-    <p>Estamos preparando Profesionales y Configuración.</p>
-  </section>
   @if (selected(); as booking) {
     <app-booking-detail [booking]="booking" [tenantId]="tenantId()" [zone]="zone() ?? 'UTC'"
       [canManage]="canManage()" [professionals]="professionals()" (closed)="selected.set(null)" (updated)="refresh($event)" />

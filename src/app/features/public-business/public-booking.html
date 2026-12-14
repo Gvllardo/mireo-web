@@ -95,6 +95,8 @@
               <input id="customer-phone" type="tel" formControlName="customerPhone" autocomplete="tel" maxlength="40"
                 [attr.aria-invalid]="invalid('customerPhone')" [attr.aria-describedby]="invalid('customerPhone') ? 'phone-error' : null" />
               @if (invalid('customerPhone')) { <p class="error" id="phone-error">El teléfono no puede superar 40 caracteres.</p> }
+              <label for="customer-notes">Observaciones <span class="optional">(opcional)</span></label>
+              <textarea id="customer-notes" formControlName="customerNotes" maxlength="1000" rows="3"></textarea>
               </fieldset>
               @if (formError()) {
                 <div class="error alert" role="alert">
@@ -128,7 +130,8 @@
                 <div><dt>Precio</dt><dd>{{ formatPrice(result.priceAtBooking, result.currencyAtBooking) }}</dd></div>
                 <div><dt>Referencia</dt><dd>{{ result.id }}</dd></div>
               </dl>
-              <p class="hint">Guarda la referencia y contacta al negocio para consultar el estado de tu solicitud.</p>
+              <p class="hint">Puedes abrir el seguimiento para consultar el estado, cancelar o solicitar otro horario.</p>
+              <button class="button submit" type="button" (click)="openTracking()">Consultar y gestionar mi solicitud</button>
             </div>
           }
         }

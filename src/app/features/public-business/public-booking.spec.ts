@@ -174,7 +174,7 @@ describe('Reserva pública', () => {
     expect(creation.request.withCredentials).toBe(true);
     expect(creation.request.body).toEqual({
       serviceId: 'service-1', startAt: slot.startAt, customerName: 'Ana',
-      customerEmail: 'ana@example.com', customerPhone: null,
+      customerEmail: 'ana@example.com', customerPhone: null, customerNotes: null,
     });
     expect(page().textContent).not.toContain('Solicitud enviada');
     creation.flush({

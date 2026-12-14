@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { from, map, mergeMap, Observable, switchMap, toArray } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { allPages } from '../http/all-pages';
 
@@ -8,6 +8,7 @@ export type BookingStatus = 'Pending' | 'Confirmed' | 'Rejected' | 'Cancelled' |
 
 export interface Booking {
   id: string;
+  serviceId: string;
   serviceName: string;
   staffMemberId: string;
   customerName: string;
@@ -15,12 +16,12 @@ export interface Booking {
   customerPhone: string | null;
   startAt: string;
   endAt: string;
+  status: BookingStatus;
   durationMinutesAtBooking: number;
   priceAtBooking: number;
   currencyAtBooking: string;
   customerNotes: string | null;
   cancellationReasonText: string | null;
-  status: BookingStatus;
 }
 
 export interface BookingChangeRequest {
@@ -34,6 +35,11 @@ export interface BookingChangeRequest {
   status: 'Pending' | 'Accepted' | 'Applied' | 'Rejected' | 'Expired' | 'Failed';
   reason: string | null;
   expiresAt: string;
+}
+
+export interface PendingBookingChange {
+  booking: Booking;
+  change: BookingChangeRequest;
 }
 
 export type BookingAction = 'approve' | 'reject' | 'cancel' | 'complete' | 'no-show';
@@ -75,6 +81,23 @@ export class BookingService {
 
   changes(tenantId: string, bookingId: string): Observable<BookingChangeRequest[]> {
     return allPages<BookingChangeRequest>(this.http, `${this.bookingUrl(tenantId, bookingId)}/change-requests`);
+  }
+
+  pendingCustomerChanges(tenantId: string, pendingBookings: Booking[]): Observable<PendingBookingChange[]> {
+    return this.bookings(tenantId, 'Confirmed').pipe(
+      switchMap((confirmed) => from([...new Map(
+        [...pendingBookings, ...confirmed].map((booking) => [booking.id, booking]),
+      ).values()]).pipe(
+        mergeMap((booking) => this.changes(tenantId, booking.id).pipe(
+          map((changes) => changes
+            .filter((change) => change.status === 'Pending' && change.requestedByType === 'Customer')
+            .map((change) => ({ booking, change }))),
+        ), 5),
+        toArray(),
+        map((results) => results.flat().sort((a, b) =>
+          Date.parse(a.change.expiresAt) - Date.parse(b.change.expiresAt))),
+      )),
+    );
   }
 
   resolveChange(tenantId: string, bookingId: string, changeId: string, action: 'approve' | 'reject'):

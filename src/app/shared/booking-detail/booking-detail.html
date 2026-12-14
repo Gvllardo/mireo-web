@@ -1,6 +1,7 @@
 <div class="backdrop" [class.closing]="closing()" (click)="close()">
-  <aside #dialog class="detail" role="dialog" aria-modal="true" aria-labelledby="detail-title"
+  <aside #dialog class="detail" [class.confirming]="!!resolution()" role="dialog" aria-modal="true" aria-labelledby="detail-title"
     tabindex="-1" (click)="$event.stopPropagation()" (keydown)="keydown($event)">
+    <div [attr.inert]="resolution() ? '' : null">
     @let item = booking();
     <div class="detail-heading"><div><p class="eyebrow">DETALLE DE LA RESERVA</p><h2 id="detail-title">{{ item.customerName }}</h2></div><button class="close" type="button" [disabled]="saving()" (click)="close()" aria-label="Cerrar detalle">✕</button></div>
     <span class="status" [class]="'status status--' + item.status">{{ statusLabel(item.status) }}</span>
@@ -31,7 +32,8 @@
         @for (change of changes(); track change.id) {
           <article class="change">
             <strong>{{ change.requestedByType === 'Customer' ? 'Solicitud del cliente' : 'Propuesta del negocio' }}</strong>
-            <p>Estado: {{ changeStatusLabel(change.status) }} · Vence: {{ format(change.expiresAt, true) }}</p>
+            <p><span class="status" [class]="'status status--' + change.status">{{ changeStatusLabel(change.status) }}</span>
+              <span class="expiry"> · {{ expirationLabel(change.expiresAt, change.status) }} ({{ zone() }})</span></p>
             @if (change.requestedStartAt) { <p>Nuevo horario: {{ format(change.requestedStartAt, true) }} @if (change.requestedEndAt) { – {{ format(change.requestedEndAt) }} }</p> }
             @if (change.requestedCustomerName) { <p>Nombre: {{ change.requestedCustomerName }}</p> }
             @if (change.requestedCustomerEmail) { <p>Correo: {{ change.requestedCustomerEmail }}</p> }
@@ -47,17 +49,41 @@
         }
       }
     </section>
+    </div>
     @if (resolution(); as choice) {
-      <section class="confirmation" aria-label="Confirmar acción">
-        <h3 tabindex="-1">Confirmar: {{ actionLabel(choice) }}</h3>
+      <div class="confirmation-backdrop">
+      <section #confirmationDialog class="confirmation" role="alertdialog" aria-modal="true"
+        aria-labelledby="confirmation-title" aria-describedby="confirmation-description" tabindex="-1">
+        <h3 id="confirmation-title">Confirmar: {{ actionLabel(choice) }}</h3>
+        <div id="confirmation-description">
+          @if (choice.kind === 'change' && choice.action === 'approve') {
+            @if (requestedChange(choice)?.requestedStartAt; as requested) {
+              <p>Horario solicitado: {{ format(requested, true) }} ({{ zone() }}).</p>
+              <p>La reserva será actualizada y el horario anterior dejará de estar vigente.</p>
+            } @else {
+              <p>Se actualizarán los datos solicitados y se conservará el horario actual.</p>
+            }
+          } @else if (choice.kind === 'change' && choice.action === 'reject') {
+            <p>Se rechazará la solicitud del cliente y la reserva conservará su horario actual.</p>
+          } @else {
+            <p>Revisa la acción antes de continuar.</p>
+          }
+        </div>
         @if (choice.kind === 'booking' && (choice.action === 'cancel' || choice.action === 'reject')) {
           <label>Motivo {{ choice.action === 'cancel' ? '(obligatorio)' : '(opcional)' }}
             <textarea maxlength="500" [value]="reason()" (input)="reason.set($any($event.target).value)"></textarea>
           </label>
         }
-        <div class="actions"><button class="button" type="button" [disabled]="saving()" (click)="submit()">{{ saving() ? 'Guardando…' : 'Confirmar' }}</button><button class="secondary" type="button" [disabled]="saving()" (click)="resolution.set(null)">Volver</button></div>
+        @if (actionError()) { <p class="error" role="alert">{{ actionError() }}</p> }
+        <div class="actions">
+          <button class="secondary" type="button" [disabled]="saving()" (click)="dismissConfirmation()">{{ choice.kind === 'change' && choice.action === 'approve' ? 'Cancelar' : 'Volver' }}</button>
+          <button class="button" type="button" [disabled]="saving()" (click)="submit()">
+            {{ saving() ? 'Guardando…' : choice.kind === 'change' ? (choice.action === 'approve' ? 'Sí, aprobar cambio' : 'Sí, rechazar cambio') : 'Confirmar' }}
+          </button>
+        </div>
         @if (saving()) { <p role="status">Guardando…</p> }
       </section>
+      </div>
     }
   </aside>
 </div>

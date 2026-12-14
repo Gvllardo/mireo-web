@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { distinctUntilChanged, filter, finalize, interval, map, Subject, takeUntil } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
-import { Booking, BookingService, BookingStatus, Professional } from '../../core/bookings/booking.service';
+import { Booking, BookingService, BookingStatus, PendingBookingChange, Professional } from '../../core/bookings/booking.service';
 import { BusinessService } from '../../core/businesses/business.service';
 import { ApiError } from '../../core/http/api-error';
 import { LoadingLabel } from '../../shared/loading/loading-label';
@@ -28,6 +28,7 @@ export class DashboardPage {
   private readonly tenantChanged = new Subject<void>();
   private readonly bookingsReloaded = new Subject<void>();
   private readonly pendingReloaded = new Subject<void>();
+  private readonly changesReloaded = new Subject<void>();
   protected readonly tenantId = signal('');
   protected readonly business = computed(() => this.auth.memberships().find(
     (item) => item.tenantId.toLowerCase() === this.tenantId().toLowerCase(),
@@ -41,9 +42,11 @@ export class DashboardPage {
   protected readonly bookingsState = signal<LoadState>('loading');
   protected readonly pendingState = signal<LoadState>('loading');
   protected readonly professionalsState = signal<LoadState>('loading');
+  protected readonly changesState = signal<LoadState>('loading');
   protected readonly bookings = signal<Booking[]>([]);
   protected readonly pending = signal<Booking[]>([]);
   protected readonly professionals = signal<Professional[]>([]);
+  protected readonly pendingChanges = signal<PendingBookingChange[]>([]);
   protected readonly selected = signal<Booking | null>(null);
   protected readonly now = signal(new Date());
   protected readonly resolving = signal<string | null>(null);
@@ -59,7 +62,6 @@ export class DashboardPage {
     (booking) => (booking.status === 'Pending' || booking.status === 'Confirmed')
       && Date.parse(booking.startAt) >= this.now().getTime(),
   ));
-  protected readonly confirmedCount = computed(() => this.today().filter((b) => b.status === 'Confirmed').length);
   protected readonly dateLabel = computed(() => this.zone()
     ? new Intl.DateTimeFormat('es', { dateStyle: 'full', timeZone: this.zone()! }).format(this.now())
     : '');
@@ -82,6 +84,7 @@ export class DashboardPage {
       this.zone.set(null);
       this.bookings.set([]);
       this.pending.set([]);
+      this.pendingChanges.set([]);
       this.professionals.set([]);
       this.selected.set(null);
       this.confirmation.set(null);
@@ -147,6 +150,10 @@ export class DashboardPage {
 
   protected loadPending(background = false): void {
     this.pendingReloaded.next();
+    if (this.canManage()) {
+      this.changesReloaded.next();
+      this.changesState.set('loading');
+    }
     if (!background) this.pendingState.set('loading');
     this.service.bookings(this.tenantId(), 'Pending').pipe(
       takeUntil(this.pendingReloaded), takeUntil(this.tenantChanged), takeUntilDestroyed(this.destroyRef),
@@ -157,9 +164,29 @@ export class DashboardPage {
         const updated = selected && bookings.find((item) => item.id === selected.id);
         if (updated) this.selected.set(updated);
         this.pendingState.set('ready');
+        if (this.canManage()) this.loadPendingChanges(bookings);
       },
-      error: () => this.pendingState.set('error'),
+      error: () => {
+        this.pendingState.set('error');
+        if (this.canManage()) this.changesState.set('error');
+      },
     });
+  }
+
+  protected loadPendingChanges(pending = this.pending()): void {
+    this.changesReloaded.next();
+    this.changesState.set('loading');
+    this.service.pendingCustomerChanges(this.tenantId(), pending).pipe(
+      takeUntil(this.changesReloaded), takeUntil(this.tenantChanged), takeUntilDestroyed(this.destroyRef),
+    ).subscribe({
+      next: (changes) => { this.pendingChanges.set(changes); this.changesState.set('ready'); },
+      error: () => this.changesState.set('error'),
+    });
+  }
+
+  protected retryChanges(): void {
+    if (this.pendingState() === 'error') this.loadPending();
+    else this.loadPendingChanges();
   }
 
   protected refresh(booking: Booking | null): void {

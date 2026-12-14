@@ -20,6 +20,8 @@ export class BookingDetail implements AfterViewInit, OnDestroy {
   private readonly document = inject(DOCUMENT);
   private readonly injector = inject(Injector);
   private readonly dialog = viewChild.required<ElementRef<HTMLElement>>('dialog');
+  private readonly confirmationDialog = viewChild<ElementRef<HTMLElement>>('confirmationDialog');
+  private confirmationOpener: HTMLElement | null = null;
   private readonly opener = this.document.activeElement instanceof HTMLElement ? this.document.activeElement : null;
   private readonly fallback = this.opener?.closest<HTMLElement>('section') ?? null;
   private readonly previousOverflow = this.document.body.style.overflow;
@@ -62,12 +64,12 @@ export class BookingDetail implements AfterViewInit, OnDestroy {
   }
 
   private readonly keepFocus = (event: FocusEvent): void => {
-    const dialog = this.dialog().nativeElement;
+    const dialog = this.confirmationDialog()?.nativeElement ?? this.dialog().nativeElement;
     if (event.target instanceof Node && !dialog.contains(event.target)) dialog.focus();
   };
 
   protected close(): void {
-    if (this.saving() || this.closing()) return;
+    if (this.saving() || this.closing() || this.resolution()) return;
     this.closing.set(true);
     this.closeTimer = setTimeout(() => this.closed.emit(), 160);
   }
@@ -75,15 +77,17 @@ export class BookingDetail implements AfterViewInit, OnDestroy {
   protected keydown(event: KeyboardEvent): void {
     if (event.key === 'Escape') {
       event.preventDefault();
-      this.close();
+      if (this.resolution()) this.dismissConfirmation();
+      else this.close();
     } else if (event.key === 'Tab') {
-      const focusable = [...this.dialog().nativeElement.querySelectorAll<HTMLElement>(
+      const dialog = this.confirmationDialog()?.nativeElement ?? this.dialog().nativeElement;
+      const focusable = [...dialog.querySelectorAll<HTMLElement>(
         'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
       )].filter((element) => !element.hasAttribute('hidden'));
       if (!focusable.length) {
         event.preventDefault();
-        this.dialog().nativeElement.focus();
-      } else if (event.shiftKey && (this.document.activeElement === focusable[0] || this.document.activeElement === this.dialog().nativeElement)) {
+        dialog.focus();
+      } else if (event.shiftKey && (this.document.activeElement === focusable[0] || this.document.activeElement === dialog)) {
         event.preventDefault();
         focusable[focusable.length - 1].focus();
       } else if (!event.shiftKey && this.document.activeElement === focusable[focusable.length - 1]) {
@@ -110,10 +114,24 @@ export class BookingDetail implements AfterViewInit, OnDestroy {
   }
 
   protected prepare(resolution: Resolution): void {
+    this.confirmationOpener = this.document.activeElement instanceof HTMLElement ? this.document.activeElement : null;
     this.resolution.set(resolution);
     this.reason.set('');
     this.actionError.set('');
-    afterNextRender(() => this.dialog().nativeElement.querySelector<HTMLElement>('.confirmation h3')?.focus(), { injector: this.injector });
+    afterNextRender(() => this.confirmationDialog()?.nativeElement.focus(), { injector: this.injector });
+  }
+
+  protected dismissConfirmation(): void {
+    if (this.saving()) return;
+    this.resolution.set(null);
+    this.actionError.set('');
+    afterNextRender(() => this.confirmationOpener?.focus(), { injector: this.injector });
+  }
+
+  protected requestedChange(resolution: Resolution): BookingChangeRequest | undefined {
+    return resolution.kind === 'change'
+      ? this.changes().find((change) => change.id === resolution.changeId)
+      : undefined;
   }
 
   protected submit(): void {
@@ -136,6 +154,7 @@ export class BookingDetail implements AfterViewInit, OnDestroy {
     request.pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.saving.set(false))).subscribe({
       next: (result) => {
         this.resolution.set(null);
+        afterNextRender(() => this.dialog().nativeElement.focus(), { injector: this.injector });
         this.notifications.show('success', 'Los cambios se guardaron correctamente.');
         this.updated.emit('serviceName' in result ? result : null);
         this.loadChanges();
@@ -144,8 +163,10 @@ export class BookingDetail implements AfterViewInit, OnDestroy {
         const message = 'No pudimos guardar los cambios. La reserva puede haber cambiado; actualiza e inténtalo de nuevo.';
         this.actionError.set(message);
         this.notifications.show('error', message);
-        this.updated.emit(null);
-        this.loadChanges();
+        if (resolution.kind === 'booking') {
+          this.updated.emit(null);
+          this.loadChanges();
+        }
       },
     });
   }
@@ -180,6 +201,26 @@ export class BookingDetail implements AfterViewInit, OnDestroy {
       Rejected: 'Rechazada', Expired: 'Vencida', Failed: 'Fallida',
     };
     return labels[status];
+  }
+
+  protected expirationLabel(value: string, status: BookingChangeRequest['status']): string {
+    const expiry = new Date(value);
+    const day = (date: Date) => new Intl.DateTimeFormat('en-CA', {
+      timeZone: this.zone(), year: 'numeric', month: '2-digit', day: '2-digit',
+    }).format(date);
+    const today = day(new Date(this.now()));
+    const tomorrow = new Date(`${today}T12:00:00Z`);
+    tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+    const expiryDay = day(expiry);
+    const time = this.format(value);
+    const date = new Intl.DateTimeFormat('es', {
+      timeZone: this.zone(), day: 'numeric', month: 'long', year: 'numeric',
+    }).format(expiry);
+    if (status !== 'Pending') return `Vencimiento: ${date} a las ${time}`;
+    const verb = expiry.getTime() <= this.now() ? 'Venció' : 'Vence';
+    if (expiryDay === today) return `${verb} hoy a las ${time}`;
+    if (expiryDay === tomorrow.toISOString().slice(0, 10)) return `${verb} mañana a las ${time}`;
+    return `${verb} el ${date} a las ${time}`;
   }
 
   protected actionLabel(resolution: Resolution): string {

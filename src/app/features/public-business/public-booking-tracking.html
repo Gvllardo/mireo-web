@@ -1,0 +1,154 @@
+<main class="tracking-page">
+  <header class="header"><app-brand /></header>
+  <section class="panel" aria-labelledby="tracking-title">
+    <p class="eyebrow">Mireo · Seguimiento</p>
+    <h1 id="tracking-title">Tu reserva</h1>
+    @switch (bookingState()) {
+      @case ('loading') {
+        <p class="muted" aria-live="polite">Consultando tu solicitud…</p>
+      }
+      @case ('unavailable') {
+        <div role="alert">
+          <h2>Este enlace ya no está disponible</h2>
+          <p>Puede haber vencido, sido revocado o no ser válido. Si necesitas ayuda, contacta directamente al negocio.</p>
+          <a routerLink="/">Ir al inicio</a>
+        </div>
+      }
+      @case ('error') {
+        <div role="alert">
+          <h2>No pudimos consultar tu reserva</h2>
+          <p>{{ errorMessage() }}</p>
+          <button type="button" class="secondary" (click)="loadBooking()">Volver a intentar</button>
+        </div>
+      }
+      @case ('ready') {
+        @let reservation = booking();
+        @if (reservation) {
+          <button type="button" class="secondary refresh" [disabled]="busy()" (click)="loadBooking()">
+            Actualizar estado
+          </button>
+          <span class="status" [class.terminal]="reservation.status !== 'Pending' && reservation.status !== 'Confirmed'">
+            {{ statusLabel(reservation.status) }}
+          </span>
+          <dl class="summary">
+            <div><dt>Servicio</dt><dd>{{ reservation.serviceName }}</dd></div>
+            <div><dt>Fecha</dt><dd>{{ formatDate(reservation.startAt) }}</dd></div>
+            <div><dt>Hora</dt><dd>{{ formatTime(reservation.startAt) }}</dd></div>
+            <div><dt>Duración</dt><dd>{{ reservation.durationMinutesAtBooking }} minutos</dd></div>
+            <div><dt>Precio</dt><dd>{{ formatPrice(reservation.priceAtBooking, reservation.currencyAtBooking) }}</dd></div>
+            <div><dt>Referencia</dt><dd>{{ reservation.id }}</dd></div>
+          </dl>
+          @if (reservation.status === 'Pending') {
+            <p class="notice" role="status">Tu solicitud fue recibida y está pendiente de aprobación. Aún no está confirmada.</p>
+          }
+          @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
+          @if (errorMessage()) { <p class="error" role="alert">{{ errorMessage() }}</p> }
+
+          @if (reservation.status === 'Pending' || reservation.status === 'Confirmed') {
+            <div class="actions">
+              <button type="button" class="secondary" [disabled]="!canReschedule() || busy()"
+                (click)="showChangeForm.set(!showChangeForm())">Solicitar otro horario</button>
+              <button type="button" class="danger" [disabled]="!canCancel() || busy()"
+                (click)="showCancelConfirmation.set(!showCancelConfirmation())">Cancelar reserva</button>
+              <button type="button" class="secondary" (click)="copyLink()">
+                {{ copied() ? 'Enlace copiado' : 'Copiar enlace seguro' }}
+              </button>
+            </div>
+            @if (hasPendingChange()) {
+              <p class="hint">Hay una solicitud de cambio pendiente. El horario actual se mantiene hasta que el negocio la resuelva.</p>
+            }
+          }
+
+          @if (showCancelConfirmation() && canCancel()) {
+            <section class="action-card" aria-labelledby="cancel-title">
+              <h2 id="cancel-title">Confirmar cancelación</h2>
+              <label for="cancel-reason">Motivo (opcional)</label>
+              <textarea #cancelReason id="cancel-reason" maxlength="500" rows="2"></textarea>
+              <div class="actions">
+                <button type="button" class="danger" [disabled]="busy()" (click)="cancelBooking(cancelReason.value)">
+                  {{ busy() ? 'Cancelando…' : 'Sí, cancelar reserva' }}
+                </button>
+                <button type="button" class="secondary" [disabled]="busy()" (click)="showCancelConfirmation.set(false)">Volver</button>
+              </div>
+            </section>
+          }
+
+          @if (showChangeForm() && canReschedule()) {
+            <section class="action-card" aria-labelledby="change-title">
+              <h2 id="change-title">Solicitar otro horario</h2>
+              @if (optionsState() === 'loading') {
+                <p class="muted" aria-live="polite">Cargando opciones de fecha…</p>
+              } @else if (optionsState() === 'error') {
+                <p class="error" role="alert">No pudimos cargar el periodo de reserva. Vuelve a intentarlo más tarde.</p>
+              } @else {
+                <p class="hint">El horario actual no se libera: el negocio debe aprobar el cambio. El servicio no se puede cambiar.</p>
+                <label for="change-date">Nueva fecha</label>
+                <input #dateInput id="change-date" type="date" [min]="minDate()" [max]="maxDate()"
+                  [value]="selectedDate()" (change)="changeDate(dateInput.value)" />
+                @switch (slotsState()) {
+                  @case ('loading') { <p class="muted" aria-live="polite">Consultando horarios…</p> }
+                  @case ('error') { <p class="error" role="alert">{{ notice() || 'No pudimos cargar los horarios.' }}</p> }
+                  @case ('ready') {
+                    @if (slots().length === 0) {
+                      <p class="muted" role="status">No hay horarios disponibles para esta fecha.</p>
+                    } @else {
+                      <div class="slots" role="group" aria-label="Horarios disponibles">
+                        @for (slot of slots(); track slot.startAt) {
+                          <button type="button" class="slot" [class.selected]="selectedSlot()?.startAt === slot.startAt"
+                            (click)="selectSlot(slot)">{{ formatTime(slot.startAt) }}</button>
+                        }
+                      </div>
+                    }
+                  }
+                }
+                <label for="change-reason">Motivo (opcional)</label>
+                <textarea #changeReason id="change-reason" maxlength="500" rows="2"></textarea>
+                <button type="button" class="button" [disabled]="!selectedSlot() || busy()"
+                  (click)="requestChange(changeReason.value)">{{ busy() ? 'Enviando…' : 'Enviar solicitud de cambio' }}</button>
+              }
+            </section>
+          }
+
+          <section class="changes" aria-labelledby="changes-title">
+            <h2 id="changes-title">Solicitudes y cambios</h2>
+            @switch (changesState()) {
+              @case ('loading') { <p class="muted" aria-live="polite">Cargando historial…</p> }
+              @case ('error') {
+                <p class="error" role="alert">No pudimos cargar el historial.</p>
+                <button type="button" class="secondary" (click)="loadChanges()">Reintentar</button>
+              }
+              @case ('ready') {
+                @if (changes().length === 0) {
+                  <p class="muted">Todavía no hay solicitudes de cambio.</p>
+                } @else {
+                  <ul class="change-list">
+                    @for (change of changes(); track change.id) {
+                      <li>
+                        <strong>{{ changeStatusLabel(change.status) }}</strong>
+                        @if (change.requestedStartAt) {
+                          <span>{{ formatDate(change.requestedStartAt) }} · {{ formatTime(change.requestedStartAt) }}</span>
+                        } @else {
+                          <span>Actualización de datos de contacto</span>
+                        }
+                        @if (change.reason) { <span class="hint">{{ change.reason }}</span> }
+                        @if (isBusinessProposal(change)) {
+                          <div class="actions">
+                            <button type="button" class="button" [disabled]="busy()"
+                              (click)="resolveProposal(change.id, 'accept')">Aceptar propuesta</button>
+                            <button type="button" class="secondary" [disabled]="busy()"
+                              (click)="resolveProposal(change.id, 'reject')">Rechazar propuesta</button>
+                          </div>
+                        }
+                      </li>
+                    }
+                  </ul>
+                }
+              }
+            }
+          </section>
+        }
+      }
+    }
+  </section>
+  <footer>Una experiencia de reservas con Mireo.</footer>
+</main>

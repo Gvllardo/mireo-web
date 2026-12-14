@@ -8,6 +8,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { catchError, EMPTY, interval, map, of, Subject, switchMap } from 'rxjs';
 import { Booking } from '../../core/bookings/booking.service';
 import { ApiError } from '../../core/http/api-error';
+import { addLocalDays, businessLocalDate } from '../../core/public-business/public-booking-time';
 import {
   PublicAvailability,
   PublicBookingOptions,
@@ -24,19 +25,6 @@ type SlotState =
   | { kind: 'loading' }
   | { kind: 'error'; message: string }
   | { kind: 'ready'; slots: PublicSlot[] };
-
-function localDate(timeZone: string, now = new Date()): string {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
-  }).formatToParts(now);
-  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value;
-  return `${part('year')}-${part('month')}-${part('day')}`;
-}
-
-function addDays(date: string, days: number): string {
-  const [year, month, day] = date.split('-').map(Number);
-  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
-}
 
 function errorMessage(error: unknown): string {
   if (error instanceof ApiError) {
@@ -55,7 +43,7 @@ function validationMessages(error: unknown): string[] {
   if (!errors || typeof errors !== 'object' || Array.isArray(errors)) return [];
   const labels: Record<string, string> = {
     customername: 'Nombre', customeremail: 'Correo', customerphone: 'Teléfono',
-    serviceid: 'Servicio', startat: 'Horario',
+    customernotes: 'Observaciones', serviceid: 'Servicio', startat: 'Horario',
   };
   return Object.entries(errors).flatMap(([key, values]) => {
     if (!Array.isArray(values)) return [];
@@ -100,6 +88,7 @@ export class PublicBooking implements OnInit {
     customerName: ['', [Validators.required, Validators.maxLength(200), Validators.pattern(/\S/)]],
     customerEmail: ['', [Validators.required, Validators.email, Validators.maxLength(256)]],
     customerPhone: ['', Validators.maxLength(40)],
+    customerNotes: ['', Validators.maxLength(1000)],
   });
 
   constructor() {
@@ -272,6 +261,7 @@ export class PublicBooking implements OnInit {
           customerName: values.customerName.trim(),
           customerEmail: values.customerEmail.trim(),
           customerPhone: values.customerPhone.trim() || null,
+          customerNotes: values.customerNotes.trim() || null,
         }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
           next: (booking) => {
             this.sending.set(false);
@@ -305,10 +295,15 @@ export class PublicBooking implements OnInit {
     return new Intl.NumberFormat('es-CL', { style: 'currency', currency }).format(price);
   }
 
+  openTracking(): void {
+    const result = this.booking();
+    if (result) void this.api.openTracking(result.id, this.slug());
+  }
+
   private setDateBounds(options: PublicBookingOptions): void {
-    const today = localDate(options.timeZone);
+    const today = businessLocalDate(options.timeZone);
     this.minDate.set(today);
-    this.maxDate.set(addDays(today, options.bookingAdvanceLimitDays));
+    this.maxDate.set(addLocalDays(today, options.bookingAdvanceLimitDays));
   }
 
   private focusStep(): void {

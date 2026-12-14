@@ -146,6 +146,14 @@ export const routes: Routes = [
     ],
   },
   {
+    path: 'seguimiento/:bookingId/:slug',
+    title: 'Seguimiento de reserva · Mireo',
+    loadComponent: () =>
+      import('./features/public-business/public-booking-tracking').then(
+        (module) => module.PublicBookingTracking,
+      ),
+  },
+  {
     path: 'reservar/:slug',
     title: 'Reservar · Mireo',
     loadComponent: () =>
