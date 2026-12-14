@@ -7,9 +7,11 @@ import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { routes } from '../../app.routes';
 import { AuthService, Membership } from '../../core/auth/auth.service';
+import { NotificationService } from '../../core/notifications/notification.service';
 
 const api = environment.apiBaseUrl;
 const base = `${api}/tenants/tenant`;
+const notices = () => TestBed.inject(NotificationService).notifications().map((item) => item.message).join(' ');
 const page = <T>(items: T[], totalCount = items.length, pageNumber = 1) =>
   ({ items, page: pageNumber, pageSize: 100, totalCount });
 const today = new Date().toISOString().slice(0, 10);
@@ -114,7 +116,7 @@ describe('Dashboard', () => {
     getBookings().flush(page([{ ...pending, status: 'Confirmed' }]));
     getBookings('Pending').flush(page([]));
     harness.detectChanges();
-    expect(element.textContent).toContain('Reserva aprobada');
+    expect(notices()).toContain('Reserva aprobada');
     expect(element.textContent).toContain('No tienes solicitudes pendientes');
   });
 
@@ -131,7 +133,7 @@ describe('Dashboard', () => {
     getBookings().flush(page([pending]));
     getBookings('Pending').flush(page([pending]));
     harness.detectChanges();
-    expect(element.querySelector('[role="alert"]')?.textContent).toContain('No pudimos completar');
+    expect(notices()).toContain('No pudimos completar');
     expect(element.querySelector<HTMLButtonElement>('.button-small')!.disabled).toBe(false);
   });
 
@@ -155,7 +157,7 @@ describe('Dashboard', () => {
     getBookings().flush(page([{ ...pending, status: 'Rejected' }]));
     getBookings('Pending').flush(page([]));
     harness.detectChanges();
-    expect(element.textContent).toContain('Solicitud rechazada');
+    expect(notices()).toContain('Solicitud rechazada');
     expect(element.textContent).toContain('No tienes solicitudes pendientes');
   });
 

@@ -1,0 +1,83 @@
+<section class="professionals" aria-label="Gestión de profesional">
+  @if (saving()) {
+    <span class="back-link" aria-disabled="true">Guardando…</span>
+  } @else {
+    <a class="back-link" [routerLink]="['/app', tenantId(), 'professionals']" [queryParams]="search() ? { q: search() } : {}">← Volver a Profesionales</a>
+  }
+  @if (!canManage()) {
+    <p class="notice" role="alert">Solo propietarios y administradores pueden consultar y gestionar el equipo.</p>
+  } @else if (state() === 'loading') {
+    <p role="status">Cargando profesional…</p>
+  } @else if (state() === 'error') {
+    <div class="panel" role="alert"><p>No pudimos cargar el profesional. {{ error() }}</p><button type="button" class="secondary" (click)="load()">Intentar de nuevo</button></div>
+  } @else {
+    @if (selected(); as person) {
+      <section class="panel detail" aria-labelledby="detail-title">
+        <div class="panel-heading">
+          <div><p class="eyebrow">GESTIÓN DEL EQUIPO</p><h1 id="detail-title">{{ person.displayName }}</h1></div>
+          <span class="status" [class.active]="person.isActive && person.membershipStatus === 'Active'">{{ person.isActive && person.membershipStatus === 'Active' ? 'Activo' : 'Inactivo' }}</span>
+        </div>
+        <nav class="detail-nav" aria-label="Secciones del profesional">
+          <button type="button" [class.active]="section() === 'general'" [attr.aria-pressed]="section() === 'general'" [disabled]="saving()" (click)="section.set('general')">General</button>
+          <button type="button" [class.active]="section() === 'services'" [attr.aria-pressed]="section() === 'services'" [disabled]="saving()" (click)="section.set('services')">Servicios</button>
+          <button type="button" [class.active]="section() === 'availability'" [attr.aria-pressed]="section() === 'availability'" [disabled]="saving()" (click)="section.set('availability')">Disponibilidad</button>
+        </nav>
+        @if (detailError()) { <p class="notice error" role="alert">{{ detailError() }}</p> }
+        @if (!person.isActive || person.membershipStatus !== 'Active') { <p class="notice">El profesional está inactivo; no se pueden añadir servicios ni modificar su disponibilidad.</p> }
+
+        <section class="subsection" [hidden]="section() !== 'general'" aria-labelledby="general-title">
+          <h2 id="general-title">General</h2>
+          <p class="description">{{ person.description || 'Sin descripción.' }}</p>
+          <p>Estado: {{ person.isActive && person.membershipStatus === 'Active' ? 'Activo' : 'Inactivo' }}</p>
+        </section>
+        <section class="subsection" [hidden]="section() !== 'services'" aria-labelledby="assigned-title">
+          <h3 id="assigned-title">Servicios que puede prestar</h3>
+          @if (catalogState() === 'loading' || associationState() === 'loading') { <p role="status">Cargando servicios…</p> }
+          @else if (catalogState() === 'error' || associationState() === 'error') {
+            <p role="alert">No pudimos cargar los servicios.</p>
+            <button type="button" class="secondary" (click)="loadCatalog(); loadAssociations(person.id)">Reintentar servicios</button>
+          } @else if (!services().length) { <p>No hay servicios en el catálogo.</p> }
+          @else {
+            <ul class="rows">
+              @for (service of services(); track service.id) {
+                <li><div><strong>{{ service.name }}</strong><p>{{ service.isActive ? 'Activo' : 'Servicio inactivo' }} · {{ isAssigned(service.id) ? 'Asociado' : 'No asociado' }}</p></div>
+                  <button type="button" class="secondary" [disabled]="saving() || (!isAssigned(service.id) && (!service.isActive || !person.isActive || person.membershipStatus !== 'Active'))" (click)="toggleService(service)" [attr.aria-label]="(isAssigned(service.id) ? 'Desasociar ' : 'Asociar ') + service.name">{{ isAssigned(service.id) ? 'Desasociar' : 'Asociar' }}</button>
+                </li>
+              }
+            </ul>
+          }
+        </section>
+
+        <div [hidden]="section() !== 'availability'">
+        <nav class="availability-nav" aria-label="Secciones de disponibilidad">
+          <span aria-current="page">Horario semanal</span>
+          <a [routerLink]="['/app', tenantId(), 'professionals', person.id, 'availability', 'exceptions']" [queryParams]="search() ? { q: search() } : {}">Excepciones</a>
+        </nav>
+        <section class="subsection" aria-labelledby="weekly-title">
+          <h3 id="weekly-title">Disponibilidad semanal</h3>
+          <p>Los bloques usan la zona horaria del negocio: <strong>{{ zone() }}</strong>. Deja espacios entre bloques para los descansos.</p>
+          <p class="notice">Cambiar horarios puede afectar reservas existentes. No se cancelarán ni modificarán automáticamente.</p>
+          @if (weeklyState() === 'loading') { <p role="status">Cargando disponibilidad…</p> }
+          @else if (weeklyState() === 'error') { <p role="alert">No pudimos cargar la disponibilidad.</p><button type="button" class="secondary" (click)="loadWeekly()">Reintentar disponibilidad</button> }
+          @else {
+            @if (!weekly().length) { <p>No hay bloques de atención; el profesional no tiene disponibilidad semanal.</p> }
+            @for (block of weekly(); track $index; let i = $index) {
+              <div class="block">
+                <label class="field">Día <select [(ngModel)]="block.dayOfWeek" [disabled]="saving()">@for (day of days; track day.value) { <option [value]="day.value">{{ day.label }}</option> }</select></label>
+                <label class="field">Inicio <input type="time" step="0.001" [(ngModel)]="block.startTime" [disabled]="saving()" /></label>
+                <label class="field">Término <input type="time" step="0.001" [(ngModel)]="block.endTime" [disabled]="saving()" /></label>
+                <button class="text-button" type="button" [disabled]="saving()" (click)="removeBlock(i)" [attr.aria-label]="'Quitar bloque ' + (i + 1)">Quitar</button>
+              </div>
+            }
+            <div class="actions">
+              <button class="secondary" type="button" [disabled]="saving() || weekly().length >= 100 || !person.isActive || person.membershipStatus !== 'Active'" (click)="addBlock()">Añadir bloque</button>
+              <button class="button" type="button" [disabled]="saving() || !person.isActive || person.membershipStatus !== 'Active'" (click)="saveWeekly()">Guardar semana</button>
+            </div>
+          }
+        </section>
+
+        </div>
+      </section>
+    }
+  }
+</section>

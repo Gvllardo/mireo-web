@@ -1,0 +1,5 @@
+.exceptions-heading { align-items: center; margin: 1.5rem 0 0; }
+.exception-type { display: inline-block; padding: .3rem .6rem; border-radius: 2rem; color: var(--color-brand-deep); background: var(--color-brand-soft); font-size: .8rem; font-weight: 700; }
+.exception-type.additional { color: #225d3e; background: #e7f3eb; }
+.exception-form { margin-top: 1.5rem; }
+@media (max-width: 600px) { .exceptions-heading { align-items: stretch; } }

@@ -1,0 +1,19 @@
+<div class="stack" aria-label="Notificaciones">
+  <div class="group" aria-live="assertive" aria-relevant="additions">
+    @for (item of notifications.notifications(); track item.id) {
+      @if (item.type === 'error') { <ng-container [ngTemplateOutlet]="toast" [ngTemplateOutletContext]="{ $implicit: item }" /> }
+    }
+  </div>
+  <div class="group" aria-live="polite" aria-relevant="additions">
+    @for (item of notifications.notifications(); track item.id) {
+      @if (item.type !== 'error') { <ng-container [ngTemplateOutlet]="toast" [ngTemplateOutletContext]="{ $implicit: item }" /> }
+    }
+  </div>
+</div>
+<ng-template #toast let-item>
+  <div [class]="'toast toast--' + item.type">
+    <span class="icon" aria-hidden="true">{{ item.type === 'success' ? '✓' : item.type === 'error' ? '!' : item.type === 'warning' ? '!' : 'i' }}</span>
+    <p>{{ item.message }}</p>
+    <button type="button" aria-label="Cerrar notificación" (click)="notifications.dismiss(item.id)">×</button>
+  </div>
+</ng-template>

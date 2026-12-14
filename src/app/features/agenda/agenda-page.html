@@ -85,7 +85,6 @@
         @if (booking.customerNotes) { <div><dt>Notas del cliente</dt><dd>{{ booking.customerNotes }}</dd></div> }
         @if (booking.cancellationReasonText) { <div><dt>Motivo de cancelación</dt><dd>{{ booking.cancellationReasonText }}</dd></div> }
       </dl>
-      @if (success()) { <p class="success" role="status">{{ success() }}</p> }
       @if (actionError()) { <p class="error" role="alert">{{ actionError() }}</p> }
       <div class="actions">
         @if (canAct(booking, 'approve')) { <button class="button" type="button" [disabled]="saving()" (click)="prepare({kind: 'booking', action: 'approve'})">Aprobar</button> }

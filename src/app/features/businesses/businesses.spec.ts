@@ -7,6 +7,7 @@ import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { routes } from '../../app.routes';
 import { AuthService, CurrentUser } from '../../core/auth/auth.service';
+import { NotificationService } from '../../core/notifications/notification.service';
 import {
   apiErrorInterceptor,
   credentialsInterceptor,
@@ -116,7 +117,7 @@ describe('Business selection and onboarding', () => {
     harness.detectChanges();
     expect(button.disabled).toBe(false);
     expect(button.querySelector('app-spinner')).toBeNull();
-    expect(element.querySelector('[role="alert"]')).toBeTruthy();
+    expect(TestBed.inject(NotificationService).notifications().some((item) => item.type === 'error')).toBe(true);
   });
 
   it('lists businesses, selects one through the API and opens its workspace', async () => {

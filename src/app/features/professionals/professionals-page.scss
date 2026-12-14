@@ -1,0 +1,50 @@
+:host { display: block; width: 100%; }
+.professionals { display: grid; gap: 1.5rem; }
+h1, h2, h3, h4, p { margin: 0; }
+h1, h2, h3 { font-family: Georgia, serif; font-weight: 500; }
+h1 { font-size: clamp(2.1rem, 4vw, 3.2rem); }
+h2 { font-size: 1.55rem; }
+h3 { font-size: 1.25rem; }
+h4 { margin-bottom: .5rem; }
+.eyebrow { margin-bottom: .6rem; color: var(--color-brand-dark); font-size: .7rem; font-weight: 750; letter-spacing: .12em; }
+.intro, .description, .subsection > p { color: var(--color-text-secondary); line-height: 1.5; }
+.intro { margin-top: .5rem; }
+.description { white-space: pre-wrap; overflow-wrap: anywhere; }
+.panel { min-width: 0; padding: 1.5rem; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-sm); }
+.panel-heading, .card-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+.panel-heading { margin-bottom: 1.25rem; }
+.field { display: grid; gap: .45rem; color: var(--color-text-secondary); font-size: .85rem; font-weight: 650; min-width: 0; }
+.search { width: min(100%, 19rem); }
+input, select { width: 100%; min-height: 2.75rem; padding: .65rem .8rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); color: var(--color-text); background: var(--color-surface); }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1rem; }
+.card { display: grid; align-content: start; gap: 1rem; min-width: 0; padding: 1.25rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-background); overflow-wrap: anywhere; }
+.status { flex-shrink: 0; padding: .3rem .6rem; border-radius: 2rem; color: var(--color-text-secondary); background: var(--color-border); font-size: .72rem; font-weight: 700; }
+.status.active { color: #225d3e; background: #e7f3eb; }
+.service-list { padding-left: 1.2rem; margin: 0; }
+.service-list:empty { display: none; }
+.secondary { min-height: 2.5rem; padding: .5rem .85rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); color: var(--color-text); background: var(--color-surface); cursor: pointer; }
+.text-button { padding: .25rem 0; border: 0; color: var(--color-brand-dark); background: transparent; font-weight: 700; cursor: pointer; }
+.manage-link { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+button:disabled { opacity: .55; cursor: not-allowed; }
+.empty { padding: 1.5rem 0; color: var(--color-text-secondary); }
+.notice { margin: .8rem 0; padding: 1rem; border: 1px solid var(--color-brand-border); border-radius: var(--radius-md); background: var(--color-brand-soft); line-height: 1.5; overflow-wrap: anywhere; }
+.notice.error { color: var(--color-error); }
+.notice.success { color: var(--color-success); }
+.inline-form, .actions, .block { display: flex; flex-wrap: wrap; align-items: end; gap: .8rem; }
+.inline-form { margin: 1rem 0; }
+.grow { flex: 1 1 15rem; }
+.rows { list-style: none; padding: 0; margin: .75rem 0; }
+.rows li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .8rem 0; border-bottom: 1px solid var(--color-border); overflow-wrap: anywhere; }
+.rows p { margin-top: .25rem; color: var(--color-text-secondary); }
+.subsection { display: grid; gap: .8rem; padding-top: 1.5rem; margin-top: 1.5rem; border-top: 1px solid var(--color-border); }
+.block { padding: .8rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.block .field { flex: 1 1 8rem; }
+.exception-form { display: grid; gap: 1rem; padding-top: 1rem; border-top: 1px solid var(--color-border); }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+@media (max-width: 600px) {
+  .panel { padding: 1rem; }
+  .panel-heading, .rows li { flex-direction: column; align-items: stretch; }
+  .search { width: 100%; }
+  .form-grid { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none; animation: none; } }

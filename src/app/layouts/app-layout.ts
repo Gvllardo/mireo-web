@@ -29,8 +29,8 @@ import { LoadingLabel } from '../shared/loading/loading-label';
           <a [routerLink]="['/app', business()?.tenantId, 'bookings']" routerLinkActive="active" ariaCurrentWhenActive="page">Agenda y reservas</a>
           @if (business()?.status === 'Active' && (business()?.role === 'Owner' || business()?.role === 'Administrator')) {
             <a [routerLink]="['/app', business()?.tenantId, 'services']" routerLinkActive="active" ariaCurrentWhenActive="page">Servicios</a>
+            <a [routerLink]="['/app', business()?.tenantId, 'professionals']" routerLinkActive="active" ariaCurrentWhenActive="page">Profesionales</a>
           }
-          <span>Profesionales <small>Próximamente</small></span>
           <span>Configuración <small>Próximamente</small></span>
         </nav>
       }

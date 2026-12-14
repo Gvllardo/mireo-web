@@ -1,0 +1,77 @@
+<section class="professionals" aria-label="Excepciones de disponibilidad">
+  @if (saving()) {
+    <span class="back-link" aria-disabled="true">Guardando…</span>
+  } @else {
+    <a class="back-link" [routerLink]="['/app', tenantId(), 'professionals', staffId()]" [queryParams]="{ section: 'availability', q: search() || null }">← Volver a la disponibilidad</a>
+  }
+  @if (!canManage()) {
+    <p class="notice" role="alert">Solo propietarios y administradores pueden consultar y gestionar el equipo.</p>
+  } @else if (state() === 'loading') {
+    <p role="status">Cargando profesional…</p>
+  } @else if (state() === 'error') {
+    <div class="panel" role="alert"><p>No pudimos cargar el profesional. {{ error() }}</p><button class="secondary" type="button" (click)="loadPerson()">Intentar de nuevo</button></div>
+  } @else if (person(); as professional) {
+    <section class="panel" aria-labelledby="exceptions-title">
+      <p class="eyebrow">DISPONIBILIDAD · {{ professional.displayName }}</p>
+      <h1 id="exceptions-title">Excepciones</h1>
+      <nav class="availability-nav" aria-label="Secciones de disponibilidad">
+        <a [routerLink]="['/app', tenantId(), 'professionals', staffId()]" [queryParams]="{ section: 'availability', q: search() || null }">Horario semanal</a>
+        <span aria-current="page">Excepciones</span>
+      </nav>
+      <p class="intro">Todas las fechas y horas de esta página se expresan en <strong>UTC</strong>.</p>
+      <p class="notice">Las excepciones pueden afectar reservas existentes. No se cancelarán ni modificarán automáticamente.</p>
+      @if (!professional.isActive || professional.membershipStatus !== 'Active') {
+        <p class="notice">El profesional está inactivo; no se puede modificar su disponibilidad.</p>
+      }
+
+      @if (mode() === 'list') {
+        <div class="panel-heading exceptions-heading">
+          <h2>Excepciones registradas</h2>
+          <button type="button" class="button" [disabled]="saving() || !professional.isActive || professional.membershipStatus !== 'Active'" (click)="openForm(null)">Nueva excepción</button>
+        </div>
+        <div class="inline-form">
+          <label class="field">Desde (UTC) <input type="date" [(ngModel)]="fromDate" /></label>
+          <label class="field">Hasta (UTC) <input type="date" [(ngModel)]="toDate" /></label>
+          <button class="secondary" type="button" [disabled]="saving()" (click)="loadExceptions()">Consultar</button>
+        </div>
+        @if (rangeError()) { <p class="notice error" role="alert">{{ rangeError() }}</p> }
+        @else if (exceptionsState() === 'loading') { <p role="status">Cargando excepciones…</p> }
+        @else if (exceptionsState() === 'error') { <p role="alert">No pudimos cargar las excepciones. {{ exceptionsError() }}</p><button class="secondary" type="button" (click)="loadExceptions()">Reintentar excepciones</button> }
+        @else if (!exceptions().length) { <p class="empty">No hay excepciones en este período.</p> }
+        @else {
+          <ul class="rows">
+            @for (item of exceptions(); track item.id) {
+              <li><div>
+                <span class="exception-type" [class.additional]="item.type === 'AdditionalAvailability'">{{ item.type === 'Block' ? 'Bloqueo' : 'Disponibilidad adicional' }}</span>
+                <p>{{ item.startAt | date:'dd/MM/yyyy HH:mm':'UTC' }} – {{ item.endAt | date:'dd/MM/yyyy HH:mm':'UTC' }} UTC</p>
+                @if (item.reason) { <p class="description">{{ item.reason }}</p> }
+              </div>
+              <div class="actions">
+                <button type="button" class="text-button" [disabled]="saving() || !professional.isActive || professional.membershipStatus !== 'Active'" (click)="openForm(item)">Editar</button>
+                @if (confirmingDelete() === item.id) {
+                  <span>¿Eliminar excepción?</span>
+                  <button type="button" class="secondary" [disabled]="saving()" (click)="remove(item)">Confirmar eliminación</button>
+                  <button type="button" class="text-button" [disabled]="saving()" (click)="confirmingDelete.set(null)">Volver</button>
+                } @else {
+                  <button type="button" class="text-button" [disabled]="saving() || !professional.isActive || professional.membershipStatus !== 'Active'" (click)="confirmingDelete.set(item.id)">Eliminar</button>
+                }
+              </div></li>
+            }
+          </ul>
+        }
+      } @else {
+        <form class="exception-form" (ngSubmit)="save()" novalidate>
+          <h2>{{ editing ? 'Editar excepción' : 'Nueva excepción' }}</h2>
+          <div class="form-grid">
+            <label class="field">Tipo <select name="type" [(ngModel)]="exceptionType" [disabled]="saving()"><option value="Block">Bloqueo</option><option value="AdditionalAvailability">Disponibilidad adicional</option></select></label>
+            <label class="field">Inicio (UTC) <input type="datetime-local" step="0.001" name="start" [(ngModel)]="startAt" [disabled]="saving()" /></label>
+            <label class="field">Término (UTC) <input type="datetime-local" step="0.001" name="end" [(ngModel)]="endAt" [disabled]="saving()" /></label>
+            <label class="field">Motivo (opcional) <input name="reason" maxlength="500" [(ngModel)]="reason" [disabled]="saving()" /></label>
+          </div>
+          @if (formError()) { <p class="notice error" role="alert">{{ formError() }}</p> }
+          <div class="actions"><button class="button" type="submit" [disabled]="saving()">Guardar excepción</button><button class="text-button" type="button" [disabled]="saving()" (click)="mode.set('list')">Cancelar</button></div>
+        </form>
+      }
+    </section>
+  }
+</section>

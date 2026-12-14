@@ -7,9 +7,11 @@ import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { routes } from '../../app.routes';
 import { AuthService, Membership } from '../../core/auth/auth.service';
+import { NotificationService } from '../../core/notifications/notification.service';
 
 const api = environment.apiBaseUrl;
 const base = `${api}/tenants/tenant`;
+const notices = () => TestBed.inject(NotificationService).notifications().map((item) => item.message).join(' ');
 const page = <T>(items: T[], totalCount = items.length, pageNumber = 1) =>
   ({ items, page: pageNumber, pageSize: 100, totalCount });
 const booking = {
@@ -118,7 +120,7 @@ describe('Agenda', () => {
     getBookings().flush(page([{ ...booking, status: 'Cancelled' }]));
     requests.expectOne((req) => req.url === `${base}/bookings/one/change-requests`).flush(page([]));
     harness.detectChanges();
-    expect(element.textContent).toContain('Los cambios se guardaron');
+    expect(notices()).toContain('Los cambios se guardaron');
     expect(element.textContent).toContain('Cancelada');
   });
 
@@ -142,7 +144,7 @@ describe('Agenda', () => {
     getBookings().flush(page([booking]));
     requests.expectOne((req) => req.url === `${base}/bookings/one/change-requests`).flush(page([]));
     harness.detectChanges();
-    expect(element.textContent).toContain('No pudimos guardar');
+    expect(notices()).toContain('No pudimos guardar');
     requests.expectNone(`${base}/configuration`);
   });
 
@@ -197,7 +199,7 @@ describe('Agenda', () => {
     getBookings().flush(page([booking]));
     requests.expectOne((req) => req.url === `${base}/bookings/one/change-requests`).flush(page([{ ...change, status: 'Applied' }]));
     harness.detectChanges();
-    expect(element.textContent).toContain('Los cambios se guardaron');
+    expect(notices()).toContain('Los cambios se guardaron');
     expect(element.querySelectorAll('.change button').length).toBe(0);
   });
 });

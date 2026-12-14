@@ -6,6 +6,7 @@ import { businessErrorMessage } from './business-errors';
 import { categoryIcon, categoryLabel } from '../../core/businesses/business-categories';
 import { LoadingLabel } from '../../shared/loading/loading-label';
 import { Skeleton } from '../../shared/loading/skeleton';
+import { NotificationService } from '../../core/notifications/notification.service';
 
 @Component({
   imports: [RouterLink, LoadingLabel, Skeleton],
@@ -72,9 +73,6 @@ import { Skeleton } from '../../shared/loading/skeleton';
         </div>
       }
 
-      @if (actionError()) {
-        <p class="business-error" role="alert">{{ actionError() }}</p>
-      }
     </section>
   `,
   styleUrl: './businesses-page.scss',
@@ -82,11 +80,11 @@ import { Skeleton } from '../../shared/loading/skeleton';
 export class BusinessesPage {
   private readonly service = inject(BusinessService);
   private readonly router = inject(Router);
+  private readonly notifications = inject(NotificationService);
 
   protected readonly businesses = signal<BusinessMembership[]>([]);
   protected readonly loading = signal(true);
   protected readonly error = signal('');
-  protected readonly actionError = signal('');
   protected readonly selecting = signal<string | null>(null);
 
   constructor() {
@@ -118,7 +116,6 @@ export class BusinessesPage {
 
   protected openBusiness(business: BusinessMembership): void {
     if (this.selecting()) return;
-    this.actionError.set('');
     this.selecting.set(business.tenantId);
     this.service
       .select(business.tenantId)
@@ -127,7 +124,7 @@ export class BusinessesPage {
         finalize(() => this.selecting.set(null)),
       )
       .subscribe({
-        error: (error: unknown) => this.actionError.set(businessErrorMessage(error)),
+        error: (error: unknown) => this.notifications.show('error', businessErrorMessage(error)),
       });
   }
 }

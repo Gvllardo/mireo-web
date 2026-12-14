@@ -5,6 +5,7 @@ import { distinctUntilChanged, filter, finalize, interval, map, Subject, takeUnt
 import { AuthService } from '../../core/auth/auth.service';
 import { Booking, BookingAction, BookingChangeRequest, BookingService, BookingStatus, Professional } from '../../core/bookings/booking.service';
 import { BusinessService } from '../../core/businesses/business.service';
+import { NotificationService } from '../../core/notifications/notification.service';
 
 type State = 'loading' | 'ready' | 'error';
 type Resolution = { kind: 'booking'; action: BookingAction } |
@@ -19,6 +20,7 @@ export class AgendaPage {
   private readonly auth = inject(AuthService);
   private readonly businesses = inject(BusinessService);
   private readonly service = inject(BookingService);
+  private readonly notifications = inject(NotificationService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly tenantChanged = new Subject<void>();
   private readonly bookingsReloaded = new Subject<void>();
@@ -49,7 +51,6 @@ export class AgendaPage {
   protected readonly saving = signal(false);
   protected readonly now = signal(Date.now());
   protected readonly actionError = signal('');
-  protected readonly success = signal('');
   protected readonly statuses: BookingStatus[] = ['Pending', 'Confirmed', 'Rejected', 'Cancelled', 'Expired', 'Completed', 'NoShow'];
   protected readonly days = computed(() => {
     const date = this.date();
@@ -86,7 +87,6 @@ export class AgendaPage {
       this.professionals.set([]);
       this.selected.set(null);
       this.resolution.set(null);
-      this.success.set('');
       this.actionError.set('');
       this.status.set('');
       this.professional.set('');
@@ -178,7 +178,6 @@ export class AgendaPage {
     this.selected.set(booking);
     this.resolution.set(null);
     this.actionError.set('');
-    this.success.set('');
     this.changes.set([]);
     if (booking) this.loadChanges();
   }
@@ -208,7 +207,6 @@ export class AgendaPage {
     this.resolution.set(resolution);
     this.reason.set('');
     this.actionError.set('');
-    this.success.set('');
   }
 
   protected submit(): void {
@@ -234,12 +232,12 @@ export class AgendaPage {
     ).subscribe({
       next: () => {
         this.resolution.set(null);
-        this.success.set('Los cambios se guardaron correctamente.');
+        this.notifications.show('success', 'Los cambios se guardaron correctamente.');
         this.loadBookings();
         this.loadChanges();
       },
       error: () => {
-        this.actionError.set('No pudimos guardar los cambios. La reserva puede haber cambiado; actualiza e inténtalo de nuevo.');
+        this.notifications.show('error', 'No pudimos guardar los cambios. La reserva puede haber cambiado; actualiza e inténtalo de nuevo.');
         this.loadBookings();
         this.loadChanges();
       },

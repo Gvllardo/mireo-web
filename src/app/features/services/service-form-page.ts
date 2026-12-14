@@ -8,6 +8,9 @@ import { ServiceCatalogService, ServiceRequest } from '../../core/services/servi
 import { LoadingLabel } from '../../shared/loading/loading-label';
 import { Skeleton } from '../../shared/loading/skeleton';
 import { serviceErrorMessage } from './service-errors';
+import { NotificationService } from '../../core/notifications/notification.service';
+import { ApiError } from '../../core/http/api-error';
+import { HttpErrorResponse } from '@angular/common/http';
 
 const integer: ValidatorFn = (control: AbstractControl): ValidationErrors | null =>
   control.value === null || Number.isInteger(control.value) ? null : { integer: true };
@@ -28,6 +31,7 @@ export class ServiceFormPage {
   private readonly router = inject(Router);
   private readonly auth = inject(AuthService);
   private readonly catalog = inject(ServiceCatalogService);
+  private readonly notifications = inject(NotificationService);
   private readonly fb = inject(FormBuilder);
   private readonly destroyRef = inject(DestroyRef);
   private readonly contextChanged = new Subject<void>();
@@ -121,8 +125,16 @@ export class ServiceFormPage {
       takeUntil(this.contextChanged), takeUntilDestroyed(this.destroyRef),
       finalize(() => this.submitting.set(false)),
     ).subscribe({
-      next: () => { void this.router.navigate(['/app', this.tenantId(), 'services']); },
-      error: (error: unknown) => this.error.set(serviceErrorMessage(error)),
+      next: () => {
+        this.notifications.show('success', id ? 'Servicio actualizado.' : 'Servicio creado.');
+        void this.router.navigate(['/app', this.tenantId(), 'services']);
+      },
+      error: (error: unknown) => {
+        const response = error instanceof ApiError ? error.response : error instanceof HttpErrorResponse ? error : null;
+        const body: unknown = response?.error;
+        if (body && typeof body === 'object' && 'errors' in body) this.error.set(serviceErrorMessage(error));
+        else this.notifications.show('error', serviceErrorMessage(error));
+      },
     });
   }
 }

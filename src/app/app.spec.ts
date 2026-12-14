@@ -100,6 +100,12 @@ describe('App', () => {
           .flush({ items: [], page: 1, pageSize: 100, totalCount: 0 });
         harness.detectChanges();
       }
+      if (path === '/app/tenant-id/professionals') {
+        requests.expectOne((req) => req.url === `${environment.apiBaseUrl}/tenants/tenant-id/professionals`)
+          .flush({ items: [], page: 1, pageSize: 100, totalCount: 0 });
+        requests.expectOne(`${environment.apiBaseUrl}/tenants/tenant-id/invitations`).flush([]);
+        harness.detectChanges();
+      }
       if (path === '/app/tenant-id/bookings') {
         requests.expectOne(`${environment.apiBaseUrl}/tenants/tenant-id/configuration`)
           .flush({ settings: { timeZone: 'UTC' } });

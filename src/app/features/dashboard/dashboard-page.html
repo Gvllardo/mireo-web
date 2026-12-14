@@ -82,8 +82,6 @@
 
     <section class="panel" aria-labelledby="pending-title">
       <div class="section-heading"><div><p class="eyebrow">PARA PRESTAR ATENCIÓN</p><h2 id="pending-title">Solicitudes pendientes</h2></div></div>
-      @if (actionSuccess()) { <p class="feedback" role="status">{{ actionSuccess() }}</p> }
-      @if (actionError()) { <p class="feedback feedback--error" role="alert">{{ actionError() }}</p> }
       @if (pendingState() === 'loading') {
         <p role="status">Cargando solicitudes…</p><app-skeleton variant="list" />
       } @else if (pendingState() === 'error') {

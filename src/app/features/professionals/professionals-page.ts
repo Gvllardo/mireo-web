@@ -1,0 +1,141 @@
+import { DatePipe } from '@angular/common';
+import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { distinctUntilChanged, filter, finalize, map, Subject, takeUntil } from 'rxjs';
+import { AuthService } from '../../core/auth/auth.service';
+import {
+  Invitation, Professional, ProfessionalService, ProfessionalServiceAssociation,
+} from '../../core/professionals/professional.service';
+import { professionalErrorMessage } from './professional-errors';
+import { NotificationService } from '../../core/notifications/notification.service';
+
+type State = 'loading' | 'ready' | 'error';
+type Associations = { state: State; items: ProfessionalServiceAssociation[] };
+
+@Component({
+  imports: [DatePipe, FormsModule, RouterLink],
+  templateUrl: './professionals-page.html',
+  styleUrl: './professionals-page.scss',
+})
+export class ProfessionalsPage {
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly auth = inject(AuthService);
+  private readonly api = inject(ProfessionalService);
+  private readonly notifications = inject(NotificationService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly contextChanged = new Subject<void>();
+  private readonly listReloaded = new Subject<void>();
+  private readonly invitationsReloaded = new Subject<void>();
+
+  protected readonly tenantId = signal('');
+  protected readonly canManage = computed(() => this.auth.memberships().some((m) =>
+    m.tenantId.toLowerCase() === this.tenantId().toLowerCase() && m.status === 'Active'
+      && (m.role === 'Owner' || m.role === 'Administrator')));
+  protected readonly state = signal<State>('loading');
+  protected readonly error = signal('');
+  protected readonly people = signal<Professional[]>([]);
+  protected readonly search = signal('');
+  protected readonly filtered = computed(() => {
+    const query = this.search().trim().toLocaleLowerCase('es');
+    return this.people().filter((p) => p.displayName.toLocaleLowerCase('es').includes(query));
+  });
+  protected readonly associations = signal<Record<string, Associations>>({});
+  protected readonly invitationState = signal<State>('loading');
+  protected readonly invitations = signal<Invitation[]>([]);
+  protected readonly invitationError = signal('');
+  protected readonly inviting = signal(false);
+  protected email = '';
+
+  constructor() {
+    this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => this.search.set(params.get('q') ?? ''));
+    this.route.parent!.paramMap.pipe(
+      map((params) => params.get('tenantId')), filter((id): id is string => !!id),
+      distinctUntilChanged(), takeUntilDestroyed(),
+    ).subscribe((id) => {
+      this.contextChanged.next();
+      this.tenantId.set(id);
+      this.people.set([]);
+      this.associations.set({});
+      this.invitations.set([]);
+      this.email = '';
+      this.invitationError.set('');
+      if (this.canManage()) { this.load(); this.loadInvitations(); }
+    });
+  }
+
+  protected load(): void {
+    if (!this.canManage()) return;
+    this.listReloaded.next();
+    this.state.set('loading');
+    this.error.set('');
+    this.api.list(this.tenantId()).pipe(
+      takeUntil(this.listReloaded), takeUntil(this.contextChanged), takeUntilDestroyed(this.destroyRef),
+    ).subscribe({
+      next: (people) => {
+        this.people.set(people);
+        this.associations.set({});
+        this.state.set('ready');
+        people.forEach((person) => this.loadAssociations(person.id));
+      },
+      error: (error: unknown) => { this.error.set(professionalErrorMessage(error)); this.state.set('error'); },
+    });
+  }
+
+  protected updateSearch(value: string): void {
+    this.search.set(value);
+    void this.router.navigate([], {
+      relativeTo: this.route, queryParams: { q: value || null }, queryParamsHandling: 'merge', replaceUrl: true,
+    });
+  }
+
+  protected loadAssociations(id: string): void {
+    this.associations.update((all) => ({ ...all, [id]: { state: 'loading', items: [] } }));
+    this.api.services(this.tenantId(), id).pipe(
+      takeUntil(this.listReloaded), takeUntil(this.contextChanged), takeUntilDestroyed(this.destroyRef),
+    ).subscribe({
+      next: (items) => this.associations.update((all) => ({ ...all, [id]: { state: 'ready', items } })),
+      error: () => this.associations.update((all) => ({ ...all, [id]: { state: 'error', items: [] } })),
+    });
+  }
+
+  protected hasActiveAssociations(id: string): boolean {
+    return !!this.associations()[id]?.items.some((item) => item.associationIsActive);
+  }
+
+  protected loadInvitations(): void {
+    this.invitationsReloaded.next();
+    this.invitationState.set('loading');
+    this.invitationError.set('');
+    this.api.invitations(this.tenantId()).pipe(
+      takeUntil(this.invitationsReloaded), takeUntil(this.contextChanged), takeUntilDestroyed(this.destroyRef),
+    ).subscribe({
+      next: (items) => { this.invitations.set(items); this.invitationState.set('ready'); },
+      error: (error: unknown) => { this.invitationError.set(professionalErrorMessage(error)); this.invitationState.set('error'); },
+    });
+  }
+
+  protected invite(): void {
+    if (!this.canManage() || this.inviting()) return;
+    const email = this.email.trim();
+    this.invitationError.set('');
+    if (email.length > 256 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      this.invitationError.set('Ingresa un correo electrónico válido.');
+      return;
+    }
+    this.inviting.set(true);
+    this.api.invite(this.tenantId(), email).pipe(
+      takeUntil(this.contextChanged), takeUntilDestroyed(this.destroyRef), finalize(() => this.inviting.set(false)),
+    ).subscribe({
+      next: () => { this.email = ''; this.notifications.show('success', 'Invitación creada y correo puesto en cola para envío.'); this.loadInvitations(); },
+      error: (error: unknown) => this.notifications.show('error', professionalErrorMessage(error)),
+    });
+  }
+
+  protected invitationStatus(invitation: Invitation): string {
+    if (invitation.status === 'Pending' && Date.parse(invitation.expiresAt) <= Date.now()) return 'Vencida';
+    return { Pending: 'Pendiente', Accepted: 'Aceptada', Expired: 'Vencida', Revoked: 'Revocada' }[invitation.status];
+  }
+}

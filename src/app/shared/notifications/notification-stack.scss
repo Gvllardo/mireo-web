@@ -1,0 +1,12 @@
+.stack { --inset: clamp(1.25rem, 3vw, 2rem); --top: calc(var(--inset) + env(safe-area-inset-top)); --right: calc(var(--inset) + env(safe-area-inset-right)); position: fixed; z-index: 10000; top: var(--top); right: var(--right); display: grid; width: min(26.25rem, calc(100% - var(--right) - var(--inset) - env(safe-area-inset-left))); max-height: calc(100dvh - var(--top) - var(--inset) - env(safe-area-inset-bottom)); overflow-y: auto; pointer-events: none; }
+.group { display: grid; gap: .75rem; }
+.group:not(:empty) + .group:not(:empty) { margin-top: .75rem; }
+.toast { --accent: var(--color-info); display: flex; align-items: flex-start; gap: .75rem; padding: 1rem; border: 1px solid #d5c7ba; border-left: 4px solid var(--accent); border-radius: var(--radius-md); color: var(--color-text); background: #f3f8fd; box-shadow: 0 8px 26px rgba(41, 35, 31, .18); pointer-events: auto; animation: toast-enter 180ms ease-out; }
+.toast--success { --accent: var(--color-success); background: #f4faf6; }
+.toast--error { --accent: var(--color-error); background: #fff5f4; }
+.toast--warning { --accent: var(--color-warning); background: #fff9ec; }
+.icon { display: grid; flex: 0 0 1.5rem; height: 1.5rem; place-items: center; border-radius: 50%; color: var(--color-on-brand); background: var(--accent); font-weight: 700; }
+p { flex: 1; margin: 0; font-size: 1.0625rem; line-height: 1.45; overflow-wrap: anywhere; }
+button { flex: 0 0 2rem; min-height: 2rem; border: 0; border-radius: var(--radius-md); color: var(--color-text-secondary); background: transparent; font-size: 1.3rem; cursor: pointer; }
+@keyframes toast-enter { from { opacity: 0; transform: translateY(-.5rem); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }

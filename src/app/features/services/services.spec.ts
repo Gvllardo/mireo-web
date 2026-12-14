@@ -8,6 +8,7 @@ import { environment } from '../../../environments/environment';
 import { routes } from '../../app.routes';
 import { AuthService, Membership } from '../../core/auth/auth.service';
 import { apiErrorInterceptor, credentialsInterceptor, csrfInterceptor } from '../../core/http/api.interceptors';
+import { NotificationService } from '../../core/notifications/notification.service';
 
 const api = environment.apiBaseUrl;
 const base = `${api}/tenants/tenant/services`;
@@ -19,6 +20,7 @@ const service = {
   isActive: true, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
 };
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+const notices = () => TestBed.inject(NotificationService).notifications().map((item) => item.message).join(' ');
 
 describe('Gestión de servicios', () => {
   let requests: HttpTestingController;
@@ -136,7 +138,7 @@ describe('Gestión de servicios', () => {
     deactivate.flush(null, { status: 204, statusText: 'No Content' });
     list().flush(page([{ ...service, isActive: false }]));
     harness.detectChanges();
-    expect(element.textContent).toContain('Servicio desactivado');
+    expect(notices()).toContain('Servicio desactivado');
     click(element, 'Activar');
     harness.detectChanges();
     click(element, 'Confirmar');
@@ -145,7 +147,7 @@ describe('Gestión de servicios', () => {
     activate.flush(null, { status: 204, statusText: 'No Content' });
     list().flush(page([service]));
     harness.detectChanges();
-    expect(element.textContent).toContain('Servicio activado');
+    expect(notices()).toContain('Servicio activado');
   });
 
   it('informa errores al cambiar estado y vuelve a consultar el catálogo', async () => {
@@ -160,7 +162,7 @@ describe('Gestión de servicios', () => {
     requests.expectOne(`${base}/one/status`).flush({ detail: 'No se pudo cambiar el estado.' }, { status: 400, statusText: 'Bad Request' });
     list().flush(page([service]));
     harness.detectChanges();
-    expect(element.textContent).toContain('No se pudo cambiar el estado.');
+    expect(notices()).toContain('No se pudo cambiar el estado.');
     expect(element.textContent).toContain('Activo');
   });
 
@@ -262,7 +264,7 @@ describe('Gestión de servicios', () => {
     expect(create.request.body).toMatchObject({ durationMinutes: 2147483647, price: 9999999999.99, bufferAfterMinutes: 2147483647 });
     create.flush(null, { status: 503, statusText: 'Unavailable' });
     harness.detectChanges();
-    expect(element.textContent).toContain('comprueba el catálogo antes de volver a intentarlo');
+    expect(notices()).toContain('comprueba el catálogo antes de volver a intentarlo');
     expect(element.querySelector<HTMLInputElement>('#service-name')?.value.length).toBe(200);
   });
 

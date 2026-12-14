@@ -7,6 +7,7 @@ import { ServiceCatalogService, ServiceDetails } from '../../core/services/servi
 import { LoadingLabel } from '../../shared/loading/loading-label';
 import { Skeleton } from '../../shared/loading/skeleton';
 import { serviceErrorMessage } from './service-errors';
+import { NotificationService } from '../../core/notifications/notification.service';
 
 @Component({
   imports: [RouterLink, LoadingLabel, Skeleton],
@@ -17,6 +18,7 @@ export class ServicesPage {
   private readonly route = inject(ActivatedRoute);
   private readonly auth = inject(AuthService);
   private readonly catalog = inject(ServiceCatalogService);
+  private readonly notifications = inject(NotificationService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly contextChanged = new Subject<void>();
   private readonly reloaded = new Subject<void>();
@@ -34,8 +36,6 @@ export class ServicesPage {
     return this.services().filter((service) => service.name.toLocaleLowerCase('es').includes(query));
   });
   protected readonly error = signal('');
-  protected readonly actionError = signal('');
-  protected readonly success = signal('');
   protected readonly confirming = signal<string | null>(null);
   protected readonly saving = signal<string | null>(null);
 
@@ -52,8 +52,6 @@ export class ServicesPage {
       this.search.set('');
       this.confirming.set(null);
       this.error.set('');
-      this.actionError.set('');
-      this.success.set('');
       if (this.canManage()) this.load();
     });
   }
@@ -74,19 +72,17 @@ export class ServicesPage {
   protected setActive(service: ServiceDetails): void {
     if (this.saving() || !this.canManage()) return;
     this.saving.set(service.id);
-    this.actionError.set('');
-    this.success.set('');
     this.catalog.setActive(this.tenantId(), service.id, !service.isActive).pipe(
       takeUntil(this.contextChanged), takeUntilDestroyed(this.destroyRef),
       finalize(() => this.saving.set(null)),
     ).subscribe({
       next: () => {
         this.confirming.set(null);
-        this.success.set(service.isActive ? 'Servicio desactivado.' : 'Servicio activado.');
+        this.notifications.show('success', service.isActive ? 'Servicio desactivado.' : 'Servicio activado.');
         this.load();
       },
       error: (error: unknown) => {
-        this.actionError.set(serviceErrorMessage(error));
+        this.notifications.show('error', serviceErrorMessage(error));
         this.confirming.set(null);
         this.load();
       },

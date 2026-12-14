@@ -13,8 +13,6 @@
   @if (!canManage()) {
     <p class="notice" role="alert">Solo propietarios y administradores pueden gestionar los servicios de este negocio.</p>
   } @else {
-    @if (success()) { <p class="notice success" role="status">{{ success() }}</p> }
-    @if (actionError()) { <p class="notice error" role="alert">{{ actionError() }}</p> }
     <div class="catalog">
       <div class="catalog-heading">
         <div><p class="eyebrow">LO QUE OFRECES</p><h2>Tu catálogo</h2></div>

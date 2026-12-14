@@ -23,6 +23,43 @@ servicios en CLP y controla los permisos y el contexto del negocio. Un fallo de
 red durante una mutación puede dejar el resultado incierto: conviene revisar el
 catálogo antes de repetirla.
 
+### Gestión de profesionales
+
+Owner y Administrator pueden consultar `/app/:tenantId/professionals`, invitar
+profesionales y abrir la gestión individual en
+`/app/:tenantId/professionals/:staffMemberId`, donde pueden asociar servicios y
+configurar bloques semanales y excepciones. El filtro del listado se conserva en
+el parámetro `q` de la URL al navegar y volver.
+Dentro de Disponibilidad, el horario semanal y las excepciones están separados.
+Las excepciones tienen acceso directo en
+`/app/:tenantId/professionals/:staffMemberId/availability/exceptions`: permiten
+consultar por rango UTC y crear, editar o eliminar entradas. Cada consulta admite
+un rango máximo de 366 días.
+El directorio y las excepciones recorren todas las páginas; el directorio consulta
+además los servicios de cada profesional, lo que puede ser costoso para equipos
+grandes. La API sigue validando los permisos y el negocio activo.
+
+Las rutas, bajo `/tenants/{id}`, son `GET /professionals`, `GET` y `POST
+/invitations`, `GET /services`, `GET /professionals/{staffId}/services`,
+`GET /professionals/{staffId}` para validar el perfil dentro del negocio,
+`PUT` y `DELETE /professionals/{staffId}/services/{serviceId}`, `GET` y `PUT
+/professionals/{staffId}/availability/weekly`, y `GET`, `POST`, `PUT` y
+`DELETE` en `/professionals/{staffId}/availability/exceptions` (las dos
+últimas operaciones usan `/{exceptionId}`). La invitación solo confirma que el
+correo se puso en cola, no su entrega. Un error de red durante una mutación
+deja el resultado incierto: revisar los datos antes de reintentar.
+
+Los bloques semanales se interpretan en la zona horaria del negocio; los
+descansos se representan como espacios entre bloques. Los filtros y formularios
+de excepciones usan UTC explícitamente. Los cambios pueden afectar reservas
+existentes, pero no las cancelan ni modifican. Para bloqueos la API comunica la
+cantidad de reservas potencialmente afectadas después de guardar.
+
+El backend permite a Professional gestionar su propia disponibilidad, pero la
+sesión no devuelve su identificador de perfil y el directorio requiere permisos
+de administrador. Hasta disponer de una consulta segura del perfil propio, esta
+pantalla no ofrece esa gestión a profesionales.
+
 ### Página pública y reservas
 
 `/:slug` y `/reservar/:slug` consultan `GET /public/tenants/{slug}` para mostrar
@@ -96,6 +133,10 @@ horaria para profesionales, antes de escalar el volumen.
 - `src/app/shared/loading`: spinner, etiqueta para botones y skeletons reutilizables,
   vinculados a estados locales de operaciones. Los indicadores gráficos se retrasan
   150 ms para evitar destellos en respuestas rápidas.
+- `src/app/core/notifications` y `src/app/shared/notifications`: estado y
+  presentación global de avisos fijos, con cierre manual y duración configurable.
+  Los errores permanecen más tiempo; las advertencias sobre reservas afectadas
+  requieren cierre manual. Las validaciones se mantienen junto al formulario.
 - `src/app/layouts`: estructuras de autenticación, aplicación y experiencia pública.
 - `src/app/features/foundation`: página provisional reutilizada por las rutas lazy.
 - `src/styles`: tokens visuales globales.

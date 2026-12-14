@@ -8,6 +8,7 @@ import { BusinessService } from '../../core/businesses/business.service';
 import { ApiError } from '../../core/http/api-error';
 import { LoadingLabel } from '../../shared/loading/loading-label';
 import { Skeleton } from '../../shared/loading/skeleton';
+import { NotificationService } from '../../core/notifications/notification.service';
 
 type LoadState = 'loading' | 'ready' | 'error';
 
@@ -21,6 +22,7 @@ export class DashboardPage {
   private readonly auth = inject(AuthService);
   private readonly businesses = inject(BusinessService);
   private readonly service = inject(BookingService);
+  private readonly notifications = inject(NotificationService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly tenantChanged = new Subject<void>();
   private readonly bookingsReloaded = new Subject<void>();
@@ -44,8 +46,6 @@ export class DashboardPage {
   protected readonly now = signal(new Date());
   protected readonly resolving = signal<string | null>(null);
   protected readonly confirmation = signal<string | null>(null);
-  protected readonly actionError = signal('');
-  protected readonly actionSuccess = signal('');
   protected readonly today = computed(() => {
     const zone = this.zone();
     if (!zone) return [];
@@ -82,8 +82,6 @@ export class DashboardPage {
       this.pending.set([]);
       this.professionals.set([]);
       this.confirmation.set(null);
-      this.actionError.set('');
-      this.actionSuccess.set('');
       if (this.canManage()) {
         this.loadZone();
         this.loadProfessionals();
@@ -151,8 +149,6 @@ export class DashboardPage {
   protected resolve(booking: Booking, action: 'approve' | 'reject'): void {
     if (this.resolving() || !this.canManage()) return;
     this.resolving.set(booking.id);
-    this.actionError.set('');
-    this.actionSuccess.set('');
     this.service.resolve(this.tenantId(), booking.id, action).pipe(
       takeUntil(this.tenantChanged),
       takeUntilDestroyed(this.destroyRef),
@@ -160,12 +156,12 @@ export class DashboardPage {
     ).subscribe({
       next: () => {
         this.confirmation.set(null);
-        this.actionSuccess.set(action === 'approve' ? 'Reserva aprobada.' : 'Solicitud rechazada.');
+        this.notifications.show('success', action === 'approve' ? 'Reserva aprobada.' : 'Solicitud rechazada.');
         this.loadBookings();
         this.loadPending();
       },
       error: (error: unknown) => {
-        this.actionError.set(error instanceof ApiError && error.kind === 'conflict'
+        this.notifications.show('error', error instanceof ApiError && error.kind === 'conflict'
           ? 'La solicitud cambió o ya no está disponible. Actualiza la información e inténtalo de nuevo.'
           : 'No pudimos completar la acción. Revisa tu conexión y tus permisos e inténtalo de nuevo.');
         this.loadBookings();

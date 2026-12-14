@@ -107,11 +107,20 @@ export const routes: Routes = [
       {
         path: 'professionals',
         title: 'Profesionales · Mireo',
-        loadComponent: placeholder,
-        data: {
-          title: 'Profesionales',
-          description: 'La gestión de profesionales estará disponible próximamente.',
-        },
+        loadComponent: () =>
+          import('./features/professionals/professionals-page').then((module) => module.ProfessionalsPage),
+      },
+      {
+        path: 'professionals/:staffMemberId',
+        title: 'Gestionar profesional · Mireo',
+        loadComponent: () =>
+          import('./features/professionals/professional-detail-page').then((module) => module.ProfessionalDetailPage),
+      },
+      {
+        path: 'professionals/:staffMemberId/availability/exceptions',
+        title: 'Excepciones de disponibilidad · Mireo',
+        loadComponent: () =>
+          import('./features/professionals/professional-exceptions-page').then((module) => module.ProfessionalExceptionsPage),
       },
       {
         path: 'availability',

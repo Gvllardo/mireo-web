@@ -1,0 +1,77 @@
+<section class="professionals" aria-labelledby="professionals-title">
+  <header>
+    <p class="eyebrow">TU EQUIPO, EN ARMONÍA</p>
+    <h1 id="professionals-title">Profesionales</h1>
+    <p class="intro">Organiza tu equipo, sus servicios y su disponibilidad.</p>
+  </header>
+
+  @if (!canManage()) {
+    <p class="notice" role="alert">Solo propietarios y administradores pueden consultar y gestionar el equipo.</p>
+  } @else {
+    <section class="panel" aria-labelledby="team-title">
+      <div class="panel-heading">
+        <div><p class="eyebrow">TU EQUIPO</p><h2 id="team-title">Profesionales</h2></div>
+        <label class="field search">Buscar por nombre
+          <input type="search" placeholder="Buscar profesional" [ngModel]="search()" (ngModelChange)="updateSearch($event)" />
+        </label>
+      </div>
+      @if (state() === 'loading') {
+        <p role="status">Cargando profesionales…</p>
+      } @else if (state() === 'error') {
+        <div class="empty" role="alert"><p>No pudimos cargar los profesionales. {{ error() }}</p><button type="button" class="secondary" (click)="load()">Intentar de nuevo</button></div>
+      } @else if (!people().length) {
+        <p class="empty">Todavía no hay profesionales. Invita a alguien para comenzar.</p>
+      } @else if (!filtered().length) {
+        <p class="empty">No encontramos profesionales con ese nombre.</p>
+      } @else {
+        <div class="cards">
+          @for (person of filtered(); track person.id) {
+            <article class="card">
+              <div class="card-heading"><h3>{{ person.displayName }}</h3><span class="status" [class.active]="person.isActive && person.membershipStatus === 'Active'">{{ person.isActive && person.membershipStatus === 'Active' ? 'Activo' : 'Inactivo' }}</span></div>
+              @if (person.description) { <p class="description">{{ person.description }}</p> }
+              <div>
+                <h4>Servicios asociados</h4>
+                @if (associations()[person.id]; as association) {
+                  @if (association.state === 'loading') { <p role="status">Cargando servicios…</p> }
+                  @else if (association.state === 'error') { <p role="alert">No pudimos cargar los servicios.</p><button type="button" class="text-button" (click)="loadAssociations(person.id)">Reintentar servicios</button> }
+                  @else {
+                    <ul class="service-list">
+                      @for (item of association.items; track item.staffServiceId) {
+                        @if (item.associationIsActive) { <li>{{ item.serviceName }}{{ item.serviceIsActive ? '' : ' (servicio inactivo)' }}</li> }
+                      }
+                    </ul>
+                    @if (!association.items.length || !hasActiveAssociations(person.id)) { <p>Sin servicios asociados.</p> }
+                  }
+                }
+              </div>
+              <a class="secondary manage-link" [routerLink]="['/app', tenantId(), 'professionals', person.id]" [queryParams]="search() ? { q: search() } : {}" [attr.aria-label]="'Gestionar ' + person.displayName">Gestionar</a>
+            </article>
+          }
+        </div>
+      }
+    </section>
+
+    <section class="panel" aria-labelledby="invitations-title">
+      <p class="eyebrow">SUMA A TU EQUIPO</p>
+      <h2 id="invitations-title">Invitaciones</h2>
+      <p class="intro">Invita por correo a profesionales de tu negocio.</p>
+      <form class="inline-form" (ngSubmit)="invite()" novalidate>
+        <label class="field grow" for="invitation-email">Correo electrónico
+          <input id="invitation-email" type="email" name="email" maxlength="256" autocomplete="email" [(ngModel)]="email" />
+        </label>
+        <button class="button" type="submit" [disabled]="inviting()">{{ inviting() ? 'Enviando…' : 'Invitar profesional' }}</button>
+      </form>
+      @if (invitationError()) { <p class="notice error" role="alert">{{ invitationError() }}</p> }
+      @if (invitationState() === 'loading') { <p role="status">Cargando invitaciones…</p> }
+      @else if (invitationState() === 'error') { <button type="button" class="secondary" (click)="loadInvitations()">Reintentar invitaciones</button> }
+      @else if (!invitations().length) { <p class="empty">Aún no hay invitaciones.</p> }
+      @else {
+        <ul class="rows">
+          @for (invitation of invitations(); track invitation.id) {
+            <li><div><strong>{{ invitation.email }}</strong><p>{{ invitationStatus(invitation) }} · Vence: {{ invitation.expiresAt | date:'dd/MM/yyyy HH:mm' }} (hora local)</p></div></li>
+          }
+        </ul>
+      }
+    </section>
+  }
+</section>
