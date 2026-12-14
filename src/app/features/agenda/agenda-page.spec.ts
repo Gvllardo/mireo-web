@@ -70,6 +70,163 @@ describe('Agenda', () => {
     vi.useRealTimers();
   });
 
+  it('navega por días, vuelve a hoy desde ambas direcciones y conserva los filtros', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-31T12:00:00Z'));
+    const harness = await open();
+    const element = harness.routeNativeElement as HTMLElement;
+    expect(element.querySelector<HTMLButtonElement>('[aria-label="Período anterior"]')!.disabled).toBe(true);
+    managerContext('UTC');
+    getBookings().flush(page([
+      { ...booking, id: 'previous', customerName: 'Anterior', startAt: '2026-12-30T12:00:00Z' },
+      { ...booking, id: 'today', customerName: 'Actual', startAt: '2026-12-31T12:00:00Z' },
+      { ...booking, id: 'next', customerName: 'Siguiente', startAt: '2027-01-01T12:00:00Z' },
+      { ...booking, id: 'other', customerName: 'Otro', status: 'Pending', startAt: '2026-12-30T12:00:00Z' },
+    ]));
+    harness.detectChanges();
+    click(element, 'Día');
+    const selects = element.querySelectorAll<HTMLSelectElement>('select');
+    selects[0].value = 'Confirmed';
+    selects[0].dispatchEvent(new Event('change'));
+    selects[1].value = 'staff';
+    selects[1].dispatchEvent(new Event('change'));
+    harness.detectChanges();
+    const todayButton = [...element.querySelectorAll('button')].find((item) => item.textContent?.trim() === 'Hoy')!;
+    const move = (label: string) => {
+      element.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!.click();
+      harness.detectChanges();
+    };
+    const date = () => element.querySelector<HTMLInputElement>('input[type=date]')!.value;
+    expect(todayButton.disabled).toBe(true);
+    const period = element.querySelector<HTMLElement>('.period')!;
+    expect(period.tagName).toBe('H2');
+    expect(element.querySelector('.toolbar')?.nextElementSibling).toBe(period);
+    const mainControls = element.querySelector('.navigation-date')!;
+    const navigation = element.querySelector('[aria-label="Navegación de fechas"]')!;
+    expect(navigation.parentElement).toBe(mainControls);
+    expect(navigation.nextElementSibling?.querySelector('input[type=date]')).toBeTruthy();
+    expect(mainControls.nextElementSibling?.getAttribute('aria-label')).toBe('Vista de agenda');
+    expect(navigation.querySelectorAll('button')).toHaveLength(3);
+    expect(period.textContent).toContain('jueves, 31 de diciembre de 2026');
+    expect(element.querySelector('.current-day .today-badge')?.textContent).toContain('Hoy');
+    move('Período anterior');
+    expect(date()).toBe('2026-12-30');
+    expect(element.querySelector('.booking')?.textContent).toContain('Anterior');
+    expect(element.querySelectorAll('.booking').length).toBe(1);
+    expect(element.querySelector('.today-badge')).toBeNull();
+    expect(todayButton.disabled).toBe(false);
+    todayButton.click();
+    harness.detectChanges();
+    expect(date()).toBe('2026-12-31');
+    move('Período siguiente');
+    expect(date()).toBe('2027-01-01');
+    expect(element.querySelector('.booking')?.textContent).toContain('Siguiente');
+    todayButton.click();
+    harness.detectChanges();
+    expect(date()).toBe('2026-12-31');
+    expect(todayButton.disabled).toBe(true);
+    expect(selects[0].value).toBe('Confirmed');
+    expect(selects[1].value).toBe('staff');
+    requests.expectNone((req) => req.url === `${base}/bookings`);
+  });
+
+  it('navega por semanas completas y mantiene la fecha al cambiar de vista', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-31T12:00:00Z'));
+    const harness = await open();
+    managerContext('UTC');
+    getBookings().flush(page([
+      { ...booking, id: 'previous', customerName: 'Semana anterior', startAt: '2026-12-22T12:00:00Z' },
+      { ...booking, id: 'next', customerName: 'Semana siguiente', startAt: '2027-01-05T12:00:00Z' },
+      { ...booking, id: 'hidden', customerName: 'Filtrada', status: 'Pending', startAt: '2027-01-05T12:00:00Z' },
+    ]));
+    harness.detectChanges();
+    const element = harness.routeNativeElement as HTMLElement;
+    const selects = element.querySelectorAll<HTMLSelectElement>('select');
+    selects[0].value = 'Confirmed';
+    selects[0].dispatchEvent(new Event('change'));
+    selects[1].value = 'staff';
+    selects[1].dispatchEvent(new Event('change'));
+    harness.detectChanges();
+    const date = () => element.querySelector<HTMLInputElement>('input[type=date]')!.value;
+    const period = () => element.querySelector('.period')!.textContent!;
+    const todayButton = [...element.querySelectorAll('button')].find((item) => item.textContent?.trim() === 'Hoy')!;
+    const move = (label: string) => {
+      element.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!.click();
+      harness.detectChanges();
+    };
+    expect(period()).toContain('28 de diciembre de 2026');
+    expect(period()).toContain('3 de enero de 2027');
+    expect(todayButton.disabled).toBe(true);
+    expect(element.querySelectorAll('.day').length).toBe(7);
+    expect(element.querySelector('.current-day')?.textContent).toContain('31 de diciembre');
+    move('Período anterior');
+    expect(date()).toBe('2026-12-24');
+    expect(period()).toContain('21–27 de diciembre de 2026');
+    expect(element.querySelector('.booking')?.textContent).toContain('Semana anterior');
+    todayButton.click();
+    harness.detectChanges();
+    expect(date()).toBe('2026-12-31');
+    move('Período siguiente');
+    expect(date()).toBe('2027-01-07');
+    expect(period()).toContain('4–10 de enero de 2027');
+    expect(element.querySelector('.booking')?.textContent).toContain('Semana siguiente');
+    expect(element.querySelectorAll('.booking').length).toBe(1);
+    todayButton.click();
+    harness.detectChanges();
+    expect(date()).toBe('2026-12-31');
+    setDate(harness, '2027-01-03');
+    expect(todayButton.disabled).toBe(true);
+    click(element, 'Día');
+    harness.detectChanges();
+    expect(date()).toBe('2027-01-03');
+    expect(todayButton.disabled).toBe(false);
+    expect(period()).toContain('3 de enero de 2027');
+    click(element, 'Semana');
+    harness.detectChanges();
+    expect(todayButton.disabled).toBe(true);
+    expect(period()).toContain('28 de diciembre de 2026');
+    expect(selects[0].value).toBe('Confirmed');
+    expect(selects[1].value).toBe('staff');
+    setDate(harness, '2026-12-14');
+    expect(period()).toContain('14–20 de diciembre de 2026');
+    requests.expectNone((req) => req.url === `${base}/bookings`);
+  });
+
+  it('determina hoy y agrupa las reservas según la zona del negocio', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2027-01-01T01:00:00Z'));
+    const harness = await open();
+    managerContext('America/Santiago');
+    getBookings().flush(page([{ ...booking, startAt: '2027-01-01T01:00:00Z', endAt: '2027-01-01T02:00:00Z' }]));
+    harness.detectChanges();
+    const element = harness.routeNativeElement as HTMLElement;
+    const date = () => element.querySelector<HTMLInputElement>('input[type=date]')!.value;
+    expect(date()).toBe('2026-12-31');
+    click(element, 'Día');
+    harness.detectChanges();
+    expect(element.querySelector('.current-day')?.textContent).toContain('31 de diciembre');
+    expect(element.querySelector('.booking')?.textContent).toContain('María');
+    setDate(harness, '2027-01-01');
+    expect(element.querySelector('.booking')).toBeNull();
+    click(element, 'Hoy');
+    harness.detectChanges();
+    expect(date()).toBe('2026-12-31');
+  });
+
+  it('no reemplaza una fecha elegida durante un error de zona al reintentar', async () => {
+    const harness = await open();
+    requests.expectOne(`${base}/configuration`).flush(null, { status: 503, statusText: 'Unavailable' });
+    requests.expectOne((req) => req.url === `${base}/professionals`).flush(page([]));
+    getBookings().flush(page([]));
+    setDate(harness, '2026-12-10');
+    const element = harness.routeNativeElement as HTMLElement;
+    click(element, 'Reintentar');
+    requests.expectOne(`${base}/configuration`).flush({ settings: { timeZone: 'America/Santiago' } });
+    harness.detectChanges();
+    expect(element.querySelector<HTMLInputElement>('input[type=date]')!.value).toBe('2026-12-10');
+  });
+
   it('carga todas las páginas y agrupa por fecha local, con filtros y detalle', async () => {
     const harness = await open();
     const element = harness.routeNativeElement as HTMLElement;

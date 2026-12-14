@@ -1,7 +1,7 @@
 import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
-import { distinctUntilChanged, filter, map, Subject, takeUntil } from 'rxjs';
+import { distinctUntilChanged, filter, interval, map, Subject, takeUntil } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { Booking, BookingService, BookingStatus, Professional } from '../../core/bookings/booking.service';
 import { BusinessService } from '../../core/businesses/business.service';
@@ -21,6 +21,7 @@ export class AgendaPage {
   private readonly destroyRef = inject(DestroyRef);
   private readonly tenantChanged = new Subject<void>();
   private readonly bookingsReloaded = new Subject<void>();
+  private dateChanged = false;
 
   protected readonly tenantId = signal('');
   protected readonly canManage = computed(() => {
@@ -36,6 +37,8 @@ export class AgendaPage {
   protected readonly professionals = signal<Professional[]>([]);
   protected readonly selected = signal<Booking | null>(null);
   protected readonly date = signal('');
+  private readonly now = signal(new Date());
+  protected readonly currentDay = computed(() => this.dayKey(this.now()));
   protected readonly view = signal<'day' | 'week'>('week');
   protected readonly status = signal<BookingStatus | ''>('');
   protected readonly professional = signal('');
@@ -60,8 +63,22 @@ export class AgendaPage {
       (!this.professional() || booking.staffMemberId === this.professional()))
       .sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt));
   });
+  protected readonly isCurrentPeriod = computed(() => this.days().includes(this.currentDay()));
+  protected readonly periodLabel = computed(() => {
+    const days = this.days();
+    if (!days.length) return '';
+    const formatter = new Intl.DateTimeFormat('es', {
+      ...(this.view() === 'day' ? { weekday: 'long' as const } : {}),
+      day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
+    });
+    const start = new Date(`${days[0]}T12:00:00Z`);
+    return days.length === 1
+      ? formatter.format(start)
+      : formatter.formatRange(start, new Date(`${days[days.length - 1]}T12:00:00Z`));
+  });
 
   constructor() {
+    interval(60_000).pipe(takeUntilDestroyed()).subscribe(() => this.now.set(new Date()));
     this.route.parent!.paramMap.pipe(
       map((params) => params.get('tenantId')),
       filter((id): id is string => !!id),
@@ -76,7 +93,9 @@ export class AgendaPage {
       this.status.set('');
       this.professional.set('');
       this.zone.set('UTC');
-      this.today();
+      this.dateChanged = false;
+      this.now.set(new Date());
+      this.date.set(this.currentDay());
       this.loadZone();
       if (this.canManage()) {
         this.loadProfessionals();
@@ -88,14 +107,23 @@ export class AgendaPage {
   }
 
   protected today(): void {
-    this.date.set(this.dayKey(new Date()));
+    this.now.set(new Date());
+    this.dateChanged = true;
+    this.date.set(this.currentDay());
+  }
+
+  protected selectDate(date: string): void {
+    if (!date) return;
+    this.dateChanged = true;
+    this.date.set(date);
   }
 
   protected move(amount: number): void {
+    this.now.set(new Date());
     const date = new Date(`${this.date()}T12:00:00Z`);
     if (Number.isNaN(date.getTime())) return;
     date.setUTCDate(date.getUTCDate() + amount * (this.view() === 'week' ? 7 : 1));
-    this.date.set(date.toISOString().slice(0, 10));
+    this.selectDate(date.toISOString().slice(0, 10));
   }
 
   protected loadZone(): void {
@@ -112,7 +140,8 @@ export class AgendaPage {
           new Intl.DateTimeFormat('es', { timeZone }).format();
           this.zone.set(timeZone);
           this.zoneState.set('ready');
-          this.today();
+          this.now.set(new Date());
+          if (!this.dateChanged) this.date.set(this.currentDay());
         } catch {
           this.zoneState.set('error');
         }

@@ -19,17 +19,20 @@
 
   <section class="panel" aria-label="Agenda" tabindex="-1">
     <div class="toolbar">
-      <div class="controls" aria-label="Navegación de fechas">
-        <button type="button" class="secondary" (click)="move(-1)" aria-label="Periodo anterior">←</button>
-        <button type="button" class="secondary" (click)="today()">Hoy</button>
-        <button type="button" class="secondary" (click)="move(1)" aria-label="Periodo siguiente">→</button>
-        <label>Fecha <input type="date" [value]="date()" (change)="date.set($any($event.target).value || date())"></label>
+      <div class="navigation-date">
+        <div class="controls navigation" role="group" aria-label="Navegación de fechas">
+          <button type="button" class="secondary" (click)="move(-1)" [disabled]="zoneState() === 'loading'" aria-label="Período anterior">←</button>
+          <button type="button" class="secondary" (click)="today()" [disabled]="zoneState() === 'loading' || isCurrentPeriod()">Hoy</button>
+          <button type="button" class="secondary" (click)="move(1)" [disabled]="zoneState() === 'loading'" aria-label="Período siguiente">→</button>
+        </div>
+        <label>Fecha <input type="date" [value]="date()" [disabled]="zoneState() === 'loading'" (change)="selectDate($any($event.target).value)"></label>
       </div>
       <div class="controls" role="group" aria-label="Vista de agenda">
         <button type="button" class="secondary" [class.active]="view() === 'day'" [attr.aria-pressed]="view() === 'day'" (click)="view.set('day')">Día</button>
         <button type="button" class="secondary" [class.active]="view() === 'week'" [attr.aria-pressed]="view() === 'week'" (click)="view.set('week')">Semana</button>
       </div>
     </div>
+    <h2 class="period" aria-live="polite">{{ zoneState() === 'loading' ? 'Consultando período…' : periodLabel() }}</h2>
     <div class="filters">
       <label>Estado
         <select [value]="status()" (change)="status.set($any($event.target).value)">
@@ -51,13 +54,14 @@
       <p class="empty" role="status">Cargando agenda…</p>
     } @else if (bookingsState() === 'error') {
       <div class="empty" role="alert"><p>No pudimos cargar las reservas.</p><button class="link" type="button" (click)="loadBookings()">Intentar de nuevo</button></div>
-    } @else if (visible().length === 0) {
-      <div class="empty"><span class="empty-mark" aria-hidden="true">✳</span><h2>Tu agenda está despejada</h2><p>No hay reservas para estas fechas y filtros.</p></div>
     } @else {
+      @if (visible().length === 0) {
+        <div class="empty"><span class="empty-mark" aria-hidden="true">✳</span><h2>Tu agenda está despejada</h2><p>No hay reservas para estas fechas y filtros.</p></div>
+      }
       <div class="days">
         @for (day of days(); track day) {
           <section class="day">
-            <h2>{{ dayLabel(day) }}</h2>
+            <h2 [class.current-day]="day === currentDay()">{{ dayLabel(day) }} @if (day === currentDay()) { <span class="today-badge">Hoy</span> }</h2>
             @for (booking of dayBookings(day); track booking.id) {
               <button type="button" class="booking" [class]="'booking booking--' + booking.status" (click)="select(booking)">
                 <span class="time">{{ format(booking.startAt) }} – {{ format(booking.endAt) }}</span>
