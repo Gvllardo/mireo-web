@@ -13,20 +13,29 @@ del negocio y `/app/:tenantId/bookings` su agenda y reservas reales.
 ### Página pública y reservas
 
 `/:slug` y `/reservar/:slug` consultan `GET /public/tenants/{slug}` para mostrar
-el perfil publicado, sin requerir sesión. La reserva en línea aún no está
-implementada en este frontend. La API ofrece
-`GET /public/tenants/{slug}/booking-options` con zona horaria, anticipación
-efectiva y servicios activos con profesionales elegibles; esta pantalla todavía
-no consume esos datos ni permite crear reservas.
+el perfil publicado, sin requerir sesión. El flujo obtiene los servicios y la
+configuración de `GET /public/tenants/{slug}/booking-options`, consulta cada
+fecha mediante `GET /public/tenants/{slug}/availability` y envía la solicitud
+con `POST /public/businesses/{slug}/bookings`. El teléfono es opcional.
 Las rutas existentes tienen prioridad sobre `/:slug`: por ejemplo, los slugs
 `negocios` y `bookings` deben accederse mediante `/reservar/{slug}`. El backend
 no reserva esos nombres al crear negocios.
 
-La disponibilidad exige fechas locales dentro del límite devuelto; no es seguro
-asumir la zona horaria del visitante ni un límite fijo. Cada consulta admite hasta
-60 fechas inclusivas. El teléfono del cliente es opcional en `CreateBookingRequest`. Las mutaciones
-usan el interceptor CSRF existente. El token de acceso de la reserva no debe
-incluirse en la URL de consulta ni persistirse sin un flujo seguro definido.
+El selector usa la fecha actual del dispositivo en la zona horaria del negocio y
+el límite devuelto por la API; un reloj incorrecto puede afectar las fechas
+mostradas. Se consulta una fecha a la vez y se muestran los instantes en la zona
+del negocio, con su desplazamiento UTC. La disponibilidad se actualiza cada minuto
+mientras se selecciona horario, al volver a la página y antes de enviar; la API
+vuelve a comprobarla al crear la reserva, por lo que un horario
+puede ocuparse entre ambas operaciones. Ante un conflicto de horario se actualiza
+la lista. Las mutaciones usan el interceptor CSRF existente y no se reintentan
+automáticamente. Un fallo de red o servidor durante la creación deja el resultado
+incierto: se recomienda contactar al negocio antes de volver a solicitar.
+
+La confirmación muestra el identificador de referencia, pero todavía no existe
+una pantalla de seguimiento del cliente. El token de acceso recibido se descarta
+y no se guarda ni se incorpora a la URL. El worker de correo del backend aún no
+entrega notificaciones de reserva; no se promete un correo de seguimiento.
 
 La agenda ofrece vistas diaria y semanal, navegación, filtros locales por fecha,
 estado y profesional, detalle y solicitudes de cambio. Owner y Administrator
