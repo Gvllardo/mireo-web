@@ -47,22 +47,14 @@
                 <p class="address">{{ current.profile.address }}</p>
               }
             </section>
-            <section class="booking-card" aria-labelledby="booking-title">
-              <p class="eyebrow">Tu próximo momento</p>
-              <h2 id="booking-title">Reservas en línea</h2>
-              <p>Las reservas en línea aún no están disponibles. Contacta directamente al negocio para consultar sus servicios y horarios.</p>
-              @if (current.profile.contactPhone || current.profile.contactEmail) {
-                <div class="contact">
-                  <h3>Contacto</h3>
-                  @if (current.profile.contactPhone) {
-                    <p>{{ current.profile.contactPhone }}</p>
-                  }
-                  @if (current.profile.contactEmail) {
-                    <p>{{ current.profile.contactEmail }}</p>
-                  }
-                </div>
-              }
-            </section>
+            <app-public-booking [slug]="current.profile.slug" [businessName]="current.profile.displayName" />
+            @if (current.profile.contactPhone || current.profile.contactEmail) {
+              <aside class="contact">
+                <h2>Contacto</h2>
+                @if (current.profile.contactPhone) { <p>{{ current.profile.contactPhone }}</p> }
+                @if (current.profile.contactEmail) { <p>{{ current.profile.contactEmail }}</p> }
+              </aside>
+            }
           </div>
         </article>
       }

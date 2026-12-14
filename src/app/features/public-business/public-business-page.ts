@@ -5,6 +5,7 @@ import { catchError, map, of, startWith, Subject, switchMap, tap } from 'rxjs';
 import { ApiError } from '../../core/http/api-error';
 import { PublicBusinessProfile, PublicBusinessService } from '../../core/public-business/public-business.service';
 import { Brand } from '../../shared/brand/brand';
+import { PublicBooking } from './public-booking';
 
 type ProfileState =
   | { kind: 'loading' }
@@ -14,7 +15,7 @@ type ProfileState =
 
 @Component({
   selector: 'app-public-business-page',
-  imports: [Brand, RouterLink],
+  imports: [Brand, RouterLink, PublicBooking],
   templateUrl: './public-business-page.html',
   styleUrl: './public-business-page.scss',
 })

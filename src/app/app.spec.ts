@@ -80,6 +80,9 @@ describe('App', () => {
           coverImageUrl: null, contactEmail: null, contactPhone: null, address: null,
         });
         harness.detectChanges();
+        requests.expectOne(`${environment.apiBaseUrl}/public/tenants/negocio/booking-options`)
+          .flush({ slug: 'negocio', timeZone: 'UTC', bookingAdvanceLimitDays: 30, services: [] });
+        harness.detectChanges();
       }
       if (path === '/negocios') {
         requests.expectOne(`${environment.apiBaseUrl}/tenants`).flush([]);

@@ -1,0 +1,138 @@
+<section class="booking-card" aria-labelledby="booking-title">
+  @let current = optionsState();
+  @let service = selectedService();
+  @let slot = selectedSlot();
+  @let result = booking();
+  <p class="eyebrow">Tu próximo momento</p>
+  <h2 id="booking-title">{{ step() === 'success' ? 'Solicitud enviada' : 'Reserva tu visita' }}</h2>
+
+  @switch (current.kind) {
+    @case ('loading') {
+      <p class="muted" aria-live="polite">Cargando servicios disponibles…</p>
+    }
+    @case ('error') {
+      <div role="alert">
+        <p>{{ current.message }}</p>
+        <button class="secondary" type="button" (click)="loadOptions()">Volver a intentar</button>
+      </div>
+    }
+    @case ('ready') {
+      @let options = current.options;
+      @if (step() !== 'success') {
+        <ol class="progress" aria-label="Pasos de la reserva">
+          <li [class.current]="step() === 'service'" [attr.aria-current]="step() === 'service' ? 'step' : null">1. Servicio</li>
+          <li [class.current]="step() === 'time'" [attr.aria-current]="step() === 'time' ? 'step' : null">2. Horario</li>
+          <li [class.current]="step() === 'details'" [attr.aria-current]="step() === 'details' ? 'step' : null">3. Tus datos</li>
+        </ol>
+      }
+
+      @switch (step()) {
+        @case ('service') {
+          <h3 #stepHeading tabindex="-1">Elige un servicio</h3>
+          @if (options.services.length === 0) {
+            <p class="muted" role="status">No hay servicios disponibles para reservar en este momento. Contacta al negocio para más información.</p>
+          } @else {
+            <div class="services">
+              @for (item of options.services; track item.id) {
+                <button class="service" type="button" (click)="selectService(item, options)">
+                  <span class="service-heading"><strong>{{ item.name }}</strong><span aria-hidden="true">→</span></span>
+                  @if (item.description) { <span class="service-description">{{ item.description }}</span> }
+                  <span class="service-meta">{{ item.durationMinutes }} min · {{ formatPrice(item.price, item.currency) }}</span>
+                </button>
+              }
+            </div>
+          }
+        }
+        @case ('time') {
+          @if (service) {
+            <button type="button" class="back" (click)="goToService()">← Cambiar servicio</button>
+            <h3 #stepHeading tabindex="-1">Elige fecha y hora</h3>
+            <p class="selection">{{ service.name }} · {{ service.durationMinutes }} min</p>
+            <label for="booking-date">Fecha</label>
+            <input #dateInput id="booking-date" type="date" [min]="minDate()" [max]="maxDate()"
+              [value]="selectedDate()" (change)="changeDate(dateInput.value)" />
+            <p class="hint">Horarios en {{ options.timeZone }}.</p>
+            @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
+            @let availability = slotState();
+            @switch (availability.kind) {
+              @case ('loading') { <p class="muted" aria-live="polite">Consultando horarios…</p> }
+              @case ('error') {
+                <p class="error" role="alert">{{ availability.message }}</p>
+                @if (selectedDate()) { <button class="secondary" type="button" (click)="refreshSlots()">Volver a intentar</button> }
+              }
+              @case ('ready') {
+                @if (availability.slots.length === 0) {
+                  <p class="muted" role="status">No hay horarios disponibles para esta fecha. Prueba con otra.</p>
+                } @else {
+                  <p class="slot-label" id="slot-label">Horarios disponibles</p>
+                  <div class="slots" role="group" aria-labelledby="slot-label">
+                    @for (item of availability.slots; track item.startAt) {
+                      <button type="button" class="slot" (click)="selectSlot(item)">{{ formatTime(item.startAt, options.timeZone) }}</button>
+                    }
+                  </div>
+                }
+                <button class="back refresh" type="button" (click)="refreshSlots()">Actualizar horarios</button>
+              }
+            }
+          }
+        }
+        @case ('details') {
+          @if (service && slot) {
+            <button type="button" class="back" [disabled]="sending() || uncertain()" (click)="goToTime()">← Cambiar horario</button>
+            <h3 #stepHeading tabindex="-1">Cuéntanos sobre ti</h3>
+            <p class="selection">{{ service.name }}<br />{{ formatDate(slot.startAt, options.timeZone) }} · {{ formatTime(slot.startAt, options.timeZone) }}</p>
+            <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+              <fieldset [disabled]="sending() || uncertain()">
+              <label for="customer-name">Nombre</label>
+              <input id="customer-name" formControlName="customerName" autocomplete="name" maxlength="200"
+                [attr.aria-invalid]="invalid('customerName')" [attr.aria-describedby]="invalid('customerName') ? 'name-error' : null" />
+              @if (invalid('customerName')) { <p class="error" id="name-error">Introduce tu nombre.</p> }
+              <label for="customer-email">Correo electrónico</label>
+              <input id="customer-email" type="email" formControlName="customerEmail" autocomplete="email" maxlength="256"
+                [attr.aria-invalid]="invalid('customerEmail')" [attr.aria-describedby]="invalid('customerEmail') ? 'email-error' : null" />
+              @if (invalid('customerEmail')) { <p class="error" id="email-error">Introduce un correo válido.</p> }
+              <label for="customer-phone">Teléfono <span class="optional">(opcional)</span></label>
+              <input id="customer-phone" type="tel" formControlName="customerPhone" autocomplete="tel" maxlength="40"
+                [attr.aria-invalid]="invalid('customerPhone')" [attr.aria-describedby]="invalid('customerPhone') ? 'phone-error' : null" />
+              @if (invalid('customerPhone')) { <p class="error" id="phone-error">El teléfono no puede superar 40 caracteres.</p> }
+              </fieldset>
+              @if (formError()) {
+                <div class="error alert" role="alert">
+                  <p>{{ formError() }}</p>
+                  @if (serverErrors().length) {
+                    <ul>@for (message of serverErrors(); track $index) { <li>{{ message }}</li> }</ul>
+                  }
+                </div>
+              }
+              <button class="button submit" type="submit" [disabled]="sending() || uncertain()">
+                {{ sending() ? 'Enviando solicitud…' : 'Solicitar reserva' }}
+              </button>
+              <p class="hint">El negocio deberá aprobar tu solicitud.</p>
+            </form>
+          }
+        }
+        @case ('success') {
+          @if (result) {
+            <div aria-live="polite">
+              <h3 #stepHeading tabindex="-1">Detalle de tu solicitud</h3>
+              @if (result.status === 'Pending') {
+                <p class="success-status">Pendiente de aprobación</p>
+                <p>Tu solicitud fue enviada a {{ businessName() }} y está pendiente de aprobación.</p>
+              } @else {
+                <p>Tu solicitud fue recibida por {{ businessName() }}. Estado: {{ result.status }}.</p>
+              }
+              <dl class="summary">
+                <div><dt>Servicio</dt><dd>{{ result.serviceName }}</dd></div>
+                <div><dt>Fecha</dt><dd>{{ formatDate(result.startAt, options.timeZone) }}</dd></div>
+                <div><dt>Hora</dt><dd>{{ formatTime(result.startAt, options.timeZone) }}</dd></div>
+                <div><dt>Precio</dt><dd>{{ formatPrice(result.priceAtBooking, result.currencyAtBooking) }}</dd></div>
+                <div><dt>Referencia</dt><dd>{{ result.id }}</dd></div>
+              </dl>
+              <p class="hint">Guarda la referencia y contacta al negocio para consultar el estado de tu solicitud.</p>
+            </div>
+          }
+        }
+      }
+    }
+  }
+</section>

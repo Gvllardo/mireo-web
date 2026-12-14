@@ -30,6 +30,9 @@ body:has(app-home-page) {
 body:has(app-app-layout) {
   min-width: 0;
 }
+body:has(app-public-business-page) {
+  min-width: 0;
+}
 button,
 input,
 select,

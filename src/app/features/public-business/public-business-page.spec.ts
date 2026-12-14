@@ -45,13 +45,16 @@ describe('Página pública del negocio', () => {
     expect(request.request.method).toBe('GET');
     request.flush(profile);
     harness.detectChanges();
+    requests.expectOne(`${environment.apiBaseUrl}/public/tenants/espacio-prueba/booking-options`)
+      .flush({ slug: profile.slug, timeZone: 'America/Santiago', bookingAdvanceLimitDays: 30, services: [] });
+    harness.detectChanges();
     const page = harness.routeNativeElement as HTMLElement;
     expect(page.querySelector('h1')?.textContent).toContain('Espacio Prueba');
     expect(page.textContent).toContain('Un lugar especial.');
     expect(page.textContent).toContain('Calle principal');
     expect(page.textContent).toContain('contacto@example.com');
     expect(page.textContent).toContain('123456');
-    expect(page.textContent).toContain('Las reservas en línea aún no están disponibles');
+    expect(page.textContent).toContain('No hay servicios disponibles para reservar');
     expect(page.querySelector<HTMLImageElement>('.cover img')?.getAttribute('src')).toBe(profile.coverImageUrl);
     expect(page.querySelector<HTMLImageElement>('.logo')?.getAttribute('src')).toBe(profile.logoUrl);
   });
@@ -74,6 +77,9 @@ describe('Página pública del negocio', () => {
     expect(harness.routeNativeElement?.textContent).toContain('Preparando tu visita');
     requests.expectOne(`${environment.apiBaseUrl}/public/tenants/espacio-prueba`).flush(profile);
     harness.detectChanges();
+    requests.expectOne(`${environment.apiBaseUrl}/public/tenants/espacio-prueba/booking-options`)
+      .flush({ slug: profile.slug, timeZone: 'UTC', bookingAdvanceLimitDays: 30, services: [] });
+    harness.detectChanges();
     expect(harness.routeNativeElement?.textContent).toContain('Espacio Prueba');
   });
 
@@ -87,6 +93,9 @@ describe('Página pública del negocio', () => {
       ...profile, slug: 'segundo', displayName: 'Segundo', description: null, logoUrl: null,
       coverImageUrl: null, contactEmail: null, contactPhone: null, address: null,
     });
+    harness.detectChanges();
+    requests.expectOne(`${environment.apiBaseUrl}/public/tenants/segundo/booking-options`)
+      .flush({ slug: 'segundo', timeZone: 'UTC', bookingAdvanceLimitDays: 30, services: [] });
     harness.detectChanges();
     const page = harness.routeNativeElement as HTMLElement;
     expect(page.querySelector('h1')?.textContent).toContain('Segundo');
