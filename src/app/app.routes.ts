@@ -49,11 +49,8 @@ export const routes: Routes = [
       {
         path: '',
         title: 'Aceptar invitación · Mireo',
-        loadComponent: placeholder,
-        data: {
-          title: 'Aceptar invitación',
-          description: 'La aceptación de invitaciones estará disponible próximamente.',
-        },
+        loadComponent: () =>
+          import('./features/auth/accept-invitation-page').then((module) => module.AcceptInvitationPage),
       },
     ],
   },
@@ -119,11 +116,8 @@ export const routes: Routes = [
       {
         path: 'bookings',
         title: 'Reservas · Mireo',
-        loadComponent: placeholder,
-        data: {
-          title: 'Reservas',
-          description: 'La gestión de reservas estará disponible próximamente.',
-        },
+        loadComponent: () =>
+          import('./features/agenda/agenda-page').then((module) => module.AgendaPage),
       },
       {
         path: 'settings',
@@ -138,18 +132,9 @@ export const routes: Routes = [
   },
   {
     path: 'reservar/:slug',
-    loadComponent: () => import('./layouts/public-layout').then((module) => module.PublicLayout),
-    children: [
-      {
-        path: '',
-        title: 'Reservar · Mireo',
-        loadComponent: placeholder,
-        data: {
-          title: 'Reserva tu momento',
-          description: 'La reserva en línea estará disponible próximamente.',
-        },
-      },
-    ],
+    title: 'Reservar · Mireo',
+    loadComponent: () =>
+      import('./features/public-business/public-business-page').then((module) => module.PublicBusinessPage),
   },
   {
     path: 'bookings',
@@ -165,6 +150,13 @@ export const routes: Routes = [
         },
       },
     ],
+  },
+  {
+    path: ':slug',
+    pathMatch: 'full',
+    title: 'Reservar · Mireo',
+    loadComponent: () =>
+      import('./features/public-business/public-business-page').then((module) => module.PublicBusinessPage),
   },
   {
     path: '**',

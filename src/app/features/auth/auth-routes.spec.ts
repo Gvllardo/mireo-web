@@ -8,7 +8,8 @@ import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { routes } from '../../app.routes';
 import { AuthService } from '../../core/auth/auth.service';
-import { ConfirmationLinkService } from '../../core/auth/confirmation-link.service';
+import { EmailLinkService } from '../../core/auth/email-link.service';
+import { CsrfService } from '../../core/http/csrf.service';
 import {
   apiErrorInterceptor,
   credentialsInterceptor,
@@ -97,7 +98,7 @@ describe('Authentication routes', () => {
   it('removes the confirmation fragment before sending the real request', async () => {
     const location = TestBed.inject(Location);
     location.replaceState('/auth/confirm-email#userId=123&token=hello%2Bworld%26more');
-    TestBed.inject(ConfirmationLinkService).capture();
+    TestBed.inject(EmailLinkService).capture();
     expect(location.path(true)).not.toContain('#');
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl('/auth/confirm-email');
@@ -142,7 +143,7 @@ describe('Authentication routes', () => {
 
   it('lets the user retry confirmation after a CSRF failure without replaying it automatically', async () => {
     TestBed.inject(Location).replaceState('/auth/confirm-email#userId=123&token=token');
-    TestBed.inject(ConfirmationLinkService).capture();
+    TestBed.inject(EmailLinkService).capture();
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl('/auth/confirm-email');
     requests.expectOne(`${base}/csrf`).flush({ requestToken: 'old' });
@@ -159,6 +160,89 @@ describe('Authentication routes', () => {
     retry.flush(null, { status: 204, statusText: 'No Content' });
     harness.detectChanges();
     expect(harness.routeNativeElement?.textContent).toContain('Tu correo está confirmado');
+  });
+
+  it('accepts an invitation with the token removed from the URL and refreshes the session', async () => {
+    const location = TestBed.inject(Location);
+    location.replaceState('/invitations/accept#token=hello%2Bworld');
+    TestBed.inject(EmailLinkService).capture();
+    expect(location.path(true)).not.toContain('#');
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/invitations/accept');
+    const element = harness.routeNativeElement as HTMLElement;
+    for (const [id, value] of [['display-name', 'Profesional'], ['password', 'Password123!']]) {
+      const input = element.querySelector<HTMLInputElement>(`#${id}`)!;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    }
+    element.querySelector('form')!.dispatchEvent(new Event('submit'));
+    requests.expectOne(`${base}/csrf`).flush({ requestToken: 'anonymous' });
+    const acceptance = requests.expectOne(`${environment.apiBaseUrl}/invitations/accept`);
+    expect(acceptance.request.body).toEqual({
+      token: 'hello+world', displayName: 'Profesional', password: 'Password123!',
+    });
+    acceptance.flush({}, { status: 201, statusText: 'Created' });
+    requests.expectOne(`${base}/me`).flush(user);
+    harness.detectChanges();
+    expect(element.textContent).toContain('Tu invitación ha sido aceptada');
+    const csrf = firstValueFrom(TestBed.inject(CsrfService).getToken());
+    requests.expectOne(`${base}/csrf`).flush({ requestToken: 'new-identity' });
+    expect(await csrf).toBe('new-identity');
+  });
+
+  it('retains the invitation in memory while an existing user signs in', async () => {
+    TestBed.inject(Location).replaceState('/invitations/accept#token=invitation-token');
+    TestBed.inject(EmailLinkService).capture();
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/invitations/accept');
+    const element = harness.routeNativeElement as HTMLElement;
+    const set = (id: string, value: string) => {
+      const input = element.querySelector<HTMLInputElement>(`#${id}`)!;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    };
+    set('display-name', 'Profesional');
+    element.querySelector('form')!.dispatchEvent(new Event('submit'));
+    requests.expectOne(`${base}/csrf`).flush({ requestToken: 'anonymous' });
+    requests.expectOne(`${environment.apiBaseUrl}/invitations/accept`)
+      .flush({ code: 'sign_in_required' }, { status: 401, statusText: 'Unauthorized' });
+    harness.detectChanges();
+    set('email', user.email);
+    set('login-password', 'Password123!');
+    element.querySelector('form')!.dispatchEvent(new Event('submit'));
+    requests.expectOne(`${base}/login`).flush(null, { status: 204, statusText: 'No Content' });
+    requests.expectOne(`${base}/csrf`).flush({ requestToken: 'authenticated' });
+    requests.expectOne(`${base}/me`).flush(user);
+    harness.detectChanges();
+    element.querySelector('form')!.dispatchEvent(new Event('submit'));
+    const acceptance = requests.expectOne(`${environment.apiBaseUrl}/invitations/accept`);
+    expect(acceptance.request.body.token).toBe('invitation-token');
+    expect(acceptance.request.headers.get('X-CSRF-TOKEN')).toBe('authenticated');
+    acceptance.flush({}, { status: 201, statusText: 'Created' });
+    requests.expectOne(`${base}/me`).flush(user);
+    harness.detectChanges();
+    expect(element.textContent).toContain('Tu invitación ha sido aceptada');
+    expect(TestBed.inject(Location).path(true)).not.toContain('invitation-token');
+  });
+
+  it('handles a new invitation link during navigation and reports expiration', async () => {
+    TestBed.inject(EmailLinkService).initialize();
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/invitations/accept#token=new-token');
+    await tick();
+    harness.detectChanges();
+    const element = harness.routeNativeElement as HTMLElement;
+    expect(TestBed.inject(Location).path(true)).not.toContain('new-token');
+    const input = element.querySelector<HTMLInputElement>('#display-name')!;
+    input.value = 'Profesional';
+    input.dispatchEvent(new Event('input'));
+    element.querySelector('form')!.dispatchEvent(new Event('submit'));
+    requests.expectOne(`${base}/csrf`).flush({ requestToken: 'csrf' });
+    const acceptance = requests.expectOne(`${environment.apiBaseUrl}/invitations/accept`);
+    expect(acceptance.request.body.token).toBe('new-token');
+    acceptance.flush({ code: 'invitation_expired' }, { status: 410, statusText: 'Gone' });
+    harness.detectChanges();
+    expect(element.textContent).toContain('ha vencido');
   });
 
   it('submits the login form and routes a user without an active tenant to businesses', async () => {

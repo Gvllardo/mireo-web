@@ -1,0 +1,72 @@
+<div class="page">
+  <header class="header"><app-brand /></header>
+  <main id="main-content">
+    @let current = state();
+    @switch (current.kind) {
+      @case ('loading') {
+        <section class="message" aria-live="polite">
+          <p class="eyebrow">Mireo · Reservas</p>
+          <h1>Preparando tu visita</h1>
+          <p>Estamos cargando la información del negocio.</p>
+        </section>
+      }
+      @case ('missing') {
+        <section class="message" aria-live="polite">
+          <p class="eyebrow">Mireo · Reservas</p>
+          <h1>Este negocio no está disponible</h1>
+          <p>Revisa la dirección o vuelve a intentarlo más tarde.</p>
+          <a class="text-link" routerLink="/">Ir al inicio</a>
+        </section>
+      }
+      @case ('error') {
+        <section class="message" role="alert">
+          <p class="eyebrow">Mireo · Reservas</p>
+          <h1>No pudimos cargar esta página</h1>
+          <p>Comprueba tu conexión e inténtalo nuevamente.</p>
+          <button class="button" type="button" (click)="retry()">Volver a intentar</button>
+        </section>
+      }
+      @case ('ready') {
+        <article class="business">
+          <div class="cover">
+            @if (current.profile.coverImageUrl) {
+              <img [src]="current.profile.coverImageUrl" alt="" />
+            }
+          </div>
+          <div class="content">
+            <section class="intro">
+              @if (current.profile.logoUrl) {
+                <img class="logo" [src]="current.profile.logoUrl" [alt]="'Logo de ' + current.profile.displayName" />
+              }
+              <p class="eyebrow">Un espacio para ti</p>
+              <h1>{{ current.profile.displayName }}</h1>
+              @if (current.profile.description) {
+                <p class="description">{{ current.profile.description }}</p>
+              }
+              @if (current.profile.address) {
+                <p class="address">{{ current.profile.address }}</p>
+              }
+            </section>
+            <section class="booking-card" aria-labelledby="booking-title">
+              <p class="eyebrow">Tu próximo momento</p>
+              <h2 id="booking-title">Reservas en línea</h2>
+              <p>Las reservas en línea aún no están disponibles. Contacta directamente al negocio para consultar sus servicios y horarios.</p>
+              @if (current.profile.contactPhone || current.profile.contactEmail) {
+                <div class="contact">
+                  <h3>Contacto</h3>
+                  @if (current.profile.contactPhone) {
+                    <p>{{ current.profile.contactPhone }}</p>
+                  }
+                  @if (current.profile.contactEmail) {
+                    <p>{{ current.profile.contactEmail }}</p>
+                  }
+                </div>
+              }
+            </section>
+          </div>
+        </article>
+      }
+    }
+  </main>
+  <footer>Una experiencia de reservas con Mireo.</footer>
+</div>

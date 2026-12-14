@@ -110,6 +110,18 @@ export class AuthService {
     return this.http.post<void>(`${this.base}/confirm-email`, { userId, token });
   }
 
+  acceptInvitation(token: string, displayName: string, password?: string): Observable<SessionState> {
+    return this.http
+      .post(`${environment.apiBaseUrl}/invitations/accept`, { token, displayName, password })
+      .pipe(
+        switchMap(() => {
+          this.resetSession('loading');
+          this.csrf.invalidate();
+          return this.syncSession();
+        }),
+      );
+  }
+
   logout(): Observable<void> {
     return this.http.post<void>(`${this.base}/logout`, {}).pipe(
       tap(() => {

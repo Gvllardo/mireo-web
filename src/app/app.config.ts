@@ -14,12 +14,12 @@ import {
   csrfInterceptor,
 } from './core/http/api.interceptors';
 import { routes } from './app.routes';
-import { ConfirmationLinkService } from './core/auth/confirmation-link.service';
+import { EmailLinkService } from './core/auth/email-link.service';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
-    provideAppInitializer(() => inject(ConfirmationLinkService).initialize()),
+    provideAppInitializer(() => inject(EmailLinkService).initialize()),
     provideAppInitializer(() => {
       const document = inject(DOCUMENT);
       if (typeof document.startViewTransition !== 'function') {

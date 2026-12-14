@@ -65,19 +65,34 @@ describe('App', () => {
       ['/app/tenant-id/services', 'Servicios'],
       ['/app/tenant-id/professionals', 'Profesionales'],
       ['/app/tenant-id/availability', 'Disponibilidad'],
-      ['/app/tenant-id/bookings', 'Reservas'],
+      ['/app/tenant-id/bookings', 'Agenda y reservas'],
       ['/app/tenant-id/settings', 'Configuración'],
-      ['/reservar/negocio', 'Reserva tu momento'],
+      ['/reservar/negocio', 'Negocio de prueba'],
       ['/bookings', 'Tu reserva'],
-      ['/no-existe', 'Página no encontrada'],
+      ['/no-existe/ruta', 'Página no encontrada'],
     ];
 
     for (const [path, title] of paths) {
       await harness.navigateByUrl(path);
+      if (path === '/reservar/negocio') {
+        requests.expectOne(`${environment.apiBaseUrl}/public/tenants/negocio`).flush({
+          slug: 'negocio', displayName: 'Negocio de prueba', description: null, logoUrl: null,
+          coverImageUrl: null, contactEmail: null, contactPhone: null, address: null,
+        });
+        harness.detectChanges();
+      }
       if (path === '/negocios') {
         requests.expectOne(`${environment.apiBaseUrl}/tenants`).flush([]);
       }
       if (path === '/app/tenant-id/dashboard') {
+        requests.expectOne(`${environment.apiBaseUrl}/tenants/tenant-id/configuration`)
+          .flush({ settings: { timeZone: 'UTC' } });
+        for (const request of requests.match((req) => req.url.includes('/tenants/tenant-id/') && req.method === 'GET')) {
+          request.flush({ items: [], page: 1, pageSize: 100, totalCount: 0 });
+        }
+        harness.detectChanges();
+      }
+      if (path === '/app/tenant-id/bookings') {
         requests.expectOne(`${environment.apiBaseUrl}/tenants/tenant-id/configuration`)
           .flush({ settings: { timeZone: 'UTC' } });
         for (const request of requests.match((req) => req.url.includes('/tenants/tenant-id/') && req.method === 'GET')) {

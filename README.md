@@ -7,8 +7,48 @@ This project was generated using [Angular CLI](https://github.com/angular/angula
 El registro, la confirmación de correo y la sesión usan los endpoints reales de
 identidad. `/negocios` consulta los negocios de la cuenta y `/negocios/crear`
 guía la selección de categoría, los datos iniciales y la confirmación antes de
-crear el negocio mediante la API. `/app/:tenantId/dashboard` presenta la agenda
-y solicitudes reales del negocio activo; las demás páginas siguen provisionales.
+crear el negocio mediante la API. `/app/:tenantId/dashboard` presenta el resumen
+del negocio y `/app/:tenantId/bookings` su agenda y reservas reales.
+
+### Página pública y reservas
+
+`/:slug` y `/reservar/:slug` consultan `GET /public/tenants/{slug}` para mostrar
+el perfil publicado, sin requerir sesión. La reserva en línea aún no está
+implementada en este frontend. La API ofrece
+`GET /public/tenants/{slug}/booking-options` con zona horaria, anticipación
+efectiva y servicios activos con profesionales elegibles; esta pantalla todavía
+no consume esos datos ni permite crear reservas.
+Las rutas existentes tienen prioridad sobre `/:slug`: por ejemplo, los slugs
+`negocios` y `bookings` deben accederse mediante `/reservar/{slug}`. El backend
+no reserva esos nombres al crear negocios.
+
+La disponibilidad exige fechas locales dentro del límite devuelto; no es seguro
+asumir la zona horaria del visitante ni un límite fijo. Cada consulta admite hasta
+60 fechas inclusivas. El teléfono del cliente es opcional en `CreateBookingRequest`. Las mutaciones
+usan el interceptor CSRF existente. El token de acceso de la reserva no debe
+incluirse en la URL de consulta ni persistirse sin un flujo seguro definido.
+
+La agenda ofrece vistas diaria y semanal, navegación, filtros locales por fecha,
+estado y profesional, detalle y solicitudes de cambio. Owner y Administrator
+pueden aprobar, rechazar y cancelar reservas y resolver cambios solicitados por
+clientes; los tres roles pueden completar o registrar inasistencias de reservas
+confirmadas cuando la API lo permite. Las propuestas del negocio aparecen en
+el historial, pero no se pueden crear desde esta pantalla.
+
+Se consultan `GET /tenants/{id}/bookings`, `/professionals`, `/configuration` y
+`/bookings/{bookingId}/change-requests`; las acciones usan `POST` sobre
+`/bookings/{bookingId}/approve`, `/reject`, `/cancel`, `/complete`, `/no-show`
+y `/change-requests/{changeId}/approve` o `/reject`. Todas las rutas indicadas
+están bajo `/tenants/{id}`. Para un profesional con reservas se consulta
+`/professionals/{staffMemberId}/availability/weekly` para obtener la zona
+horaria. Sin reservas no existe un identificador de profesional en la sesión:
+la pantalla indica que usa UTC; también lo indica si falla la consulta horaria.
+La API solo permite filtrar el listado de reservas por estado, por lo que la
+agenda recupera todas las páginas y filtra localmente, sin paginación visual.
+Esto puede ser costoso y los cambios concurrentes durante la paginación pueden
+afectar los resultados. Para escalar se necesitan filtros de fecha y profesional
+en el backend, paginación consistente y acceso a zona horaria o identificador
+profesional desde la sesión. No existe un listado global de cambios pendientes.
 
 El dashboard consulta `GET /tenants/{id}/configuration`, `/professionals` y
 `/bookings` (también con `status=Pending`), y recorre todas las páginas. Los

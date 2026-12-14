@@ -26,8 +26,7 @@ import { LoadingLabel } from '../shared/loading/loading-label';
       @if (business() && isWorkspace()) {
         <nav class="workspace-nav" aria-label="Espacio de trabajo">
           <a [routerLink]="['/app', business()?.tenantId, 'dashboard']" routerLinkActive="active" ariaCurrentWhenActive="page">Inicio</a>
-          <span>Reservas <small>Próximamente</small></span>
-          <span>Calendario <small>Próximamente</small></span>
+          <a [routerLink]="['/app', business()?.tenantId, 'bookings']" routerLinkActive="active" ariaCurrentWhenActive="page">Agenda y reservas</a>
           <span>Servicios <small>Próximamente</small></span>
           <span>Profesionales <small>Próximamente</small></span>
           <span>Configuración <small>Próximamente</small></span>

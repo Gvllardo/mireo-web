@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
-import { ConfirmationLinkService } from '../../core/auth/confirmation-link.service';
+import { EmailLinkService } from '../../core/auth/email-link.service';
 import { authErrorMessage } from './auth-errors';
 import { Spinner } from '../../shared/loading/spinner';
 
@@ -31,7 +31,7 @@ import { Spinner } from '../../shared/loading/spinner';
 })
 export class ConfirmEmailPage implements OnInit {
   private readonly auth = inject(AuthService);
-  private readonly link = inject(ConfirmationLinkService);
+  private readonly link = inject(EmailLinkService);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly status = signal<'processing' | 'success' | 'error'>('processing');
   protected readonly error = signal('');

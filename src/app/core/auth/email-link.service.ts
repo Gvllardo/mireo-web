@@ -5,7 +5,7 @@ import { NavigationEnd, Router } from '@angular/router';
 import { Subject } from 'rxjs';
 
 @Injectable({ providedIn: 'root' })
-export class ConfirmationLinkService {
+export class EmailLinkService {
   private readonly location = inject(Location);
   private readonly document = inject(DOCUMENT);
   private readonly router = inject(Router);
@@ -13,6 +13,7 @@ export class ConfirmationLinkService {
   private readonly changesSubject = new Subject<void>();
   readonly changes = this.changesSubject.asObservable();
   private credentials: { userId: string; token: string } | null = null;
+  private invitationToken: string | null = null;
   private initialized = false;
 
   initialize(): void {
@@ -22,11 +23,12 @@ export class ConfirmationLinkService {
     this.router.events.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((event) => {
       if (!(event instanceof NavigationEnd)) return;
       const url = event.urlAfterRedirects;
-      if (!url.startsWith('/auth/confirm-email#') && !url.startsWith('/auth/confirm-email?'))
-        return;
+      const path = url.split(/[?#]/, 1)[0];
+      if (path !== '/auth/confirm-email' && path !== '/invitations/accept') return;
       const hash = url.indexOf('#');
       if (hash === -1) return;
       const cleanUrl = url.slice(0, hash);
+      this.capture();
       this.location.replaceState(cleanUrl);
       void this.router.navigateByUrl(cleanUrl, { replaceUrl: true });
     });
@@ -50,16 +52,25 @@ export class ConfirmationLinkService {
     const rawUrl = this.location.path(true);
     const hash = rawUrl.indexOf('#');
     const cleanUrl = hash === -1 ? rawUrl : rawUrl.slice(0, hash);
-    if (cleanUrl.split('?')[0] !== '/auth/confirm-email' || hash === -1) return false;
+    const path = cleanUrl.split('?')[0];
+    if ((path !== '/auth/confirm-email' && path !== '/invitations/accept') || hash === -1)
+      return false;
 
     const params = new URLSearchParams(rawUrl.slice(hash + 1));
     const userId = params.get('userId');
     const token = params.get('token');
     this.location.replaceState(cleanUrl);
-    this.credentials =
-      userId && token && params.getAll('userId').length === 1 && params.getAll('token').length === 1
-        ? { userId, token }
-        : null;
+    if (path === '/auth/confirm-email') {
+      this.credentials =
+        userId &&
+        token &&
+        params.getAll('userId').length === 1 &&
+        params.getAll('token').length === 1
+          ? { userId, token }
+          : null;
+    } else {
+      this.invitationToken = token && params.getAll('token').length === 1 ? token : null;
+    }
     this.changesSubject.next();
     return true;
   }
@@ -68,5 +79,11 @@ export class ConfirmationLinkService {
     const credentials = this.credentials;
     this.credentials = null;
     return credentials;
+  }
+
+  takeInvitation(): string | null {
+    const token = this.invitationToken;
+    this.invitationToken = null;
+    return token;
   }
 }
