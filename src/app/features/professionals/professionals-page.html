@@ -68,7 +68,23 @@
       @else {
         <ul class="rows">
           @for (invitation of invitations(); track invitation.id) {
-            <li><div><strong>{{ invitation.email }}</strong><p>{{ invitationStatus(invitation) }} · Vence: {{ invitation.expiresAt | date:'dd/MM/yyyy HH:mm' }} (hora local)</p></div></li>
+            <li>
+              <div><strong>{{ invitation.email }}</strong><p>{{ invitationStatus(invitation) }} · Vence: {{ invitation.expiresAt | date:'dd/MM/yyyy HH:mm' }} (hora local)</p>
+                @if (canResend(invitation)) {
+                  @if (resendConfirmation() === invitation.id) {
+                    <p>¿Reenviar la invitación? El enlace anterior dejará de funcionar.</p>
+                    <div class="actions">
+                      <button class="button" type="button" [disabled]="!!resending()" (click)="resend(invitation)">{{ resending() === invitation.id ? 'Reenviando…' : 'Confirmar reenvío' }}</button>
+                      <button class="secondary" type="button" [disabled]="!!resending()" (click)="resendConfirmation.set(null)">Cancelar</button>
+                    </div>
+                  } @else {
+                    <button class="text-button" type="button" [disabled]="!!resending()" (click)="resendConfirmation.set(invitation.id)">Reenviar invitación</button>
+                  }
+                } @else if (invitationStatus(invitation) === 'Vencida') {
+                  <p>Para invitar a esta persona, crea una nueva invitación.</p>
+                }
+              </div>
+            </li>
           }
         </ul>
       }

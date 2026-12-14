@@ -12,6 +12,7 @@ export function professionalErrorMessage(error: unknown): string {
   if (body && typeof body === 'object') {
     const data = body as Record<string, unknown>;
     if (data['code'] === 'invitation_already_pending') return 'Ya existe una invitación pendiente para este correo.';
+    if (data['code'] === 'invitation_not_resendable') return 'Esta invitación ya no puede reenviarse. Si venció, crea una nueva.';
     if (data['code'] === 'membership_already_active') return 'Este correo ya pertenece al negocio.';
     if (typeof data['detail'] === 'string' && data['detail']) return data['detail'];
   }

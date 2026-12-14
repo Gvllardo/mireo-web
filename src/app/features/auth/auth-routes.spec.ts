@@ -245,6 +245,37 @@ describe('Authentication routes', () => {
     expect(element.textContent).toContain('ha vencido');
   });
 
+  it('distingue invitaciones aceptadas, revocadas e inválidas y permite cambiar de cuenta', async () => {
+    const init = firstValueFrom(auth.initialize());
+    requests.expectOne(`${base}/me`).flush(user);
+    await init;
+    TestBed.inject(Location).replaceState('/invitations/accept#token=invitation-token');
+    TestBed.inject(EmailLinkService).capture();
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/invitations/accept');
+    const element = harness.routeNativeElement as HTMLElement;
+    expect(element.querySelector('#password')).toBeNull();
+    const input = element.querySelector<HTMLInputElement>('#display-name')!;
+    input.value = 'Profesional';
+    input.dispatchEvent(new Event('input'));
+    const form = element.querySelector('form')!;
+    for (const [code, status, message] of [
+      ['invitation_accepted', 409, 'ya fue aceptada'],
+      ['invitation_revoked', 409, 'fue revocada'],
+      ['invitation_token_invalid', 400, 'no es válido'],
+      ['invitation_account_mismatch', 403, 'Cierra sesión'],
+    ] as const) {
+      form.dispatchEvent(new Event('submit'));
+      if (code === 'invitation_accepted') requests.expectOne(`${base}/csrf`).flush({ requestToken: 'csrf' });
+      const request = requests.expectOne(`${environment.apiBaseUrl}/invitations/accept`);
+      expect(request.request.body.password).toBeUndefined();
+      request.flush({ code }, { status, statusText: 'Error' });
+      harness.detectChanges();
+      expect(element.textContent).toContain(message);
+    }
+    expect(element.textContent).toContain('Cerrar sesión y usar otra cuenta');
+  });
+
   it('submits the login form and routes a user without an active tenant to businesses', async () => {
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl('/auth/login?returnTo=%2Fapp%2Ftenant%2Fdashboard');

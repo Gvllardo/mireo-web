@@ -61,11 +61,14 @@ describe('Business selection and onboarding', () => {
 
   afterEach(() => {
     for (const request of requests.match((req) =>
-      req.method === 'GET' && /\/tenants\/[^/]+\/(configuration|professionals|bookings)$/.test(req.url),
+      req.method === 'GET' && /\/tenants\/[^/]+\/configuration$/.test(req.url),
     )) {
-      request.flush(request.request.url.endsWith('/configuration')
-        ? { settings: { timeZone: 'UTC' } }
-        : { items: [], page: 1, pageSize: 100, totalCount: 0 });
+      request.flush({ settings: { timeZone: 'UTC' } });
+    }
+    for (const request of requests.match((req) =>
+      req.method === 'GET' && /\/tenants\/[^/]+\/(professionals|bookings)$/.test(req.url),
+    )) {
+      request.flush({ items: [], page: 1, pageSize: 100, totalCount: 0 });
     }
     requests.verify();
   });

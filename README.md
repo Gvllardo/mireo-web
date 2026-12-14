@@ -10,6 +10,23 @@ guía la selección de categoría, los datos iniciales y la confirmación antes 
 crear el negocio mediante la API. `/app/:tenantId/dashboard` presenta el resumen
 del negocio y `/app/:tenantId/bookings` su agenda y reservas reales.
 
+### Configuración del negocio
+
+`/app/:tenantId/settings` consulta `GET /tenants/{id}/configuration`. Owner puede
+guardar datos públicos, contacto, slug, zona horaria y publicación mediante
+`PUT` en la misma ruta; Administrator solo puede consultar y Professional no
+tiene acceso. La API valida el contexto y los permisos. Cada actualización
+reemplaza la configuración completa: el cliente consulta la versión más reciente
+antes de guardar y conserva los campos no editados. Sin control de concurrencia
+en la API aún es posible sobrescribir cambios realizados entre la lectura y el PUT.
+Ante un fallo de red al guardar, recarga antes de reintentar.
+
+La categoría no se puede modificar porque el contrato de actualización no la
+incluye. No existe un endpoint de disponibilidad de slug: su unicidad se valida
+al guardar; una página pública inexistente no demuestra que el slug esté libre.
+El backend no exige requisitos adicionales específicos para publicar. La URL
+compartida usa `/reservar/{slug}` para evitar colisiones con rutas de la aplicación.
+
 ### Gestión de servicios
 
 Owner y Administrator pueden consultar `/app/:tenantId/services`, crear y
@@ -22,6 +39,9 @@ en esas rutas y `PATCH /tenants/{id}/services/{serviceId}/status`. La API crea
 servicios en CLP y controla los permisos y el contexto del negocio. Un fallo de
 red durante una mutación puede dejar el resultado incierto: conviene revisar el
 catálogo antes de repetirla.
+El formulario muestra precios enteros con separadores de miles y los envía
+como números. Si un servicio existente tiene un precio decimal, muestra el
+importe anterior y solicita un precio entero nuevo antes de guardar.
 
 ### Gestión de profesionales
 

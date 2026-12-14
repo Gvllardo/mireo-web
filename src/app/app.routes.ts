@@ -140,11 +140,8 @@ export const routes: Routes = [
       {
         path: 'settings',
         title: 'Configuración · Mireo',
-        loadComponent: placeholder,
-        data: {
-          title: 'Configuración',
-          description: 'La configuración del negocio estará disponible próximamente.',
-        },
+        loadComponent: () =>
+          import('./features/settings/settings-page').then((module) => module.SettingsPage),
       },
     ],
   },

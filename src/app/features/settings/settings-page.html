@@ -1,0 +1,130 @@
+<section class="settings" aria-labelledby="settings-title">
+  <header>
+    <p class="eyebrow">TU ESPACIO EN MIREO</p>
+    <h1 id="settings-title">Configuración del negocio</h1>
+    <p>Organiza los datos y la presencia pública de tu negocio.</p>
+  </header>
+
+  @if (!canRead()) {
+    <p class="notice" role="alert">Solo propietarios y administradores pueden consultar la configuración.</p>
+  } @else if (state() === 'loading') {
+    <p role="status">Cargando configuración…</p>
+    <app-skeleton variant="list" />
+  } @else if (state() === 'error') {
+    <div class="card" role="alert">
+      <h2>No pudimos cargar la configuración</h2>
+      <p>{{ error() }}</p>
+      <button class="secondary" type="button" (click)="load()">Intentar de nuevo</button>
+    </div>
+  } @else if (config(); as business) {
+    @if (!canEdit()) {
+      <p class="notice">Puedes consultar esta información. Solo la persona propietaria puede modificarla o publicar la página.</p>
+    }
+    <nav class="sections" aria-label="Secciones de configuración">
+      <button type="button" [disabled]="saving()" [attr.aria-pressed]="section() === 'general'" (click)="section.set('general')">General</button>
+      <button type="button" [disabled]="saving()" [attr.aria-pressed]="section() === 'contact'" (click)="section.set('contact')">Contacto</button>
+      <button type="button" [disabled]="saving()" [attr.aria-pressed]="section() === 'hours'" (click)="section.set('hours')">Horarios y zona horaria</button>
+      <button type="button" [disabled]="saving()" [attr.aria-pressed]="section() === 'public'" (click)="section.set('public')">Página pública</button>
+    </nav>
+
+    @if (section() === 'general') {
+      <form class="card" [formGroup]="general" (ngSubmit)="saveGeneral()" novalidate>
+        <h2>Información general</h2>
+        <p>Estos datos identifican tu negocio y ayudan a tus clientes a encontrarte.</p>
+        <fieldset [disabled]="!canEdit() || saving()">
+          <div class="field">
+            <label for="settings-name">Nombre del negocio</label>
+            <input id="settings-name" formControlName="name" maxlength="200" autocomplete="organization" [attr.aria-invalid]="general.controls.name.invalid && general.controls.name.touched" [attr.aria-describedby]="general.controls.name.invalid && general.controls.name.touched ? 'name-error' : null" />
+            @if (general.controls.name.invalid && general.controls.name.touched) { <span class="field-error" id="name-error">Ingresa un nombre válido.</span> }
+          </div>
+          <div class="field">
+            <label for="settings-display-name">Nombre público</label>
+            <input id="settings-display-name" formControlName="displayName" maxlength="200" [attr.aria-invalid]="general.controls.displayName.invalid && general.controls.displayName.touched" [attr.aria-describedby]="general.controls.displayName.invalid && general.controls.displayName.touched ? 'display-name-help display-name-error' : 'display-name-help'" />
+            <span id="display-name-help">Este nombre aparece en tu página pública.</span>
+            @if (general.controls.displayName.invalid && general.controls.displayName.touched) { <span class="field-error" id="display-name-error">Ingresa un nombre público válido.</span> }
+          </div>
+          <div class="field">
+            <span class="field-label">Categoría</span>
+            <p>{{ categoryLabel(business.category) }}</p>
+            <span>La categoría no se puede modificar actualmente.</span>
+          </div>
+          <div class="field">
+            <label for="settings-slug">Identificador público</label>
+            <input id="settings-slug" formControlName="slug" maxlength="100" autocapitalize="off" autocomplete="off" spellcheck="false" [attr.aria-describedby]="general.controls.slug.invalid && general.controls.slug.touched ? 'slug-help slug-preview slug-error' : 'slug-help slug-preview'" [attr.aria-invalid]="general.controls.slug.invalid && general.controls.slug.touched" />
+            <span id="slug-help">Usa letras minúsculas, números y guiones simples. La disponibilidad se comprueba al guardar.</span>
+            <span id="slug-preview">Vista previa: {{ publicUrl(general.controls.slug.value) }}</span>
+            @if (general.controls.slug.invalid && general.controls.slug.touched) { <span class="field-error" id="slug-error">Ingresa un identificador válido, sin espacios ni guiones consecutivos.</span> }
+          </div>
+          <div class="field">
+            <label for="settings-description">Descripción pública <span>(opcional)</span></label>
+            <textarea id="settings-description" formControlName="description" maxlength="2000"></textarea>
+          </div>
+        </fieldset>
+        @if (canEdit()) {
+          <div class="actions"><button class="button" type="submit" [disabled]="saving()"><app-loading-label [loading]="saving()" label="Guardar cambios" pendingLabel="Guardando…" /></button></div>
+        }
+      </form>
+    } @else if (section() === 'contact') {
+      <form class="card" [formGroup]="contact" (ngSubmit)="saveContact()" novalidate>
+        <h2>Contacto público</h2>
+        <p>Estos datos opcionales aparecerán en tu página cuando esté publicada.</p>
+        <fieldset [disabled]="!canEdit() || saving()">
+          <div class="field">
+            <label for="settings-email">Correo de contacto público <span>(opcional)</span></label>
+            <input id="settings-email" type="email" formControlName="contactEmail" maxlength="256" autocomplete="email" [attr.aria-invalid]="contact.controls.contactEmail.invalid && contact.controls.contactEmail.touched" [attr.aria-describedby]="contact.controls.contactEmail.invalid && contact.controls.contactEmail.touched ? 'email-error' : null" />
+            @if (contact.controls.contactEmail.invalid && contact.controls.contactEmail.touched) { <span class="field-error" id="email-error">Ingresa un correo válido.</span> }
+          </div>
+          <div class="field">
+            <label for="settings-phone">Teléfono público <span>(opcional)</span></label>
+            <input id="settings-phone" type="tel" formControlName="contactPhone" maxlength="40" autocomplete="tel" />
+          </div>
+          <div class="field">
+            <label for="settings-address">Dirección pública <span>(opcional)</span></label>
+            <input id="settings-address" formControlName="address" maxlength="500" autocomplete="street-address" />
+          </div>
+        </fieldset>
+        @if (canEdit()) {
+          <div class="actions"><button class="button" type="submit" [disabled]="saving()"><app-loading-label [loading]="saving()" label="Guardar cambios" pendingLabel="Guardando…" /></button></div>
+        }
+      </form>
+    } @else if (section() === 'hours') {
+      <form class="card" [formGroup]="hours" (ngSubmit)="saveHours()" novalidate>
+        <h2>Horarios y zona horaria</h2>
+        <p>La zona horaria afecta la disponibilidad y la presentación de los horarios de reserva. Los bloques individuales de los profesionales se gestionan por separado y se interpretan en esta zona horaria.</p>
+        <fieldset [disabled]="!canEdit() || saving()">
+          <div class="field">
+            <label for="settings-zone">Zona horaria del negocio</label>
+            <input id="settings-zone" formControlName="timeZone" maxlength="100" spellcheck="false" [attr.aria-describedby]="hours.controls.timeZone.invalid && hours.controls.timeZone.touched ? 'zone-help zone-error' : 'zone-help'" [attr.aria-invalid]="hours.controls.timeZone.invalid && hours.controls.timeZone.touched" />
+            <span id="zone-help">Usa un identificador IANA, por ejemplo America/Santiago, o UTC.</span>
+            @if (hours.controls.timeZone.invalid && hours.controls.timeZone.touched) { <span class="field-error" id="zone-error">Ingresa un identificador IANA válido.</span> }
+          </div>
+        </fieldset>
+        @if (canEdit()) {
+          <div class="actions"><button class="button" type="submit" [disabled]="saving()"><app-loading-label [loading]="saving()" label="Guardar zona horaria" pendingLabel="Guardando…" /></button></div>
+        }
+      </form>
+    } @else {
+      <section class="card" aria-labelledby="public-title">
+        <h2 id="public-title">Página pública</h2>
+        <p>Al publicar, cualquier persona con el enlace puede ver la información pública y acceder al flujo de reservas. Al despublicar, la página deja de estar disponible públicamente.</p>
+        <p><span class="status" [class.published]="business.publicProfile.isPublished">{{ business.publicProfile.isPublished ? 'Publicada' : 'Borrador' }}</span></p>
+        @if (business.publicProfile.isPublished) {
+          <div class="field">
+            <span class="field-label">Enlace público</span>
+            <a [href]="publicUrl(business.slug)" target="_blank" rel="noopener noreferrer">{{ publicUrl(business.slug) }}</a>
+          </div>
+          <div class="actions">
+            <button type="button" class="secondary" (click)="copyLink()">Copiar enlace</button>
+            @if (canEdit()) { <button type="button" class="button" [disabled]="saving()" (click)="setPublished(false)"><app-loading-label [loading]="saving()" label="Despublicar página" pendingLabel="Guardando…" /></button> }
+          </div>
+        } @else {
+          <p>Tu página está en borrador y no es visible públicamente.</p>
+          @if (canEdit()) {
+            <div class="actions"><button type="button" class="button" [disabled]="saving()" (click)="setPublished(true)"><app-loading-label [loading]="saving()" label="Publicar página" pendingLabel="Publicando…" /></button></div>
+          }
+        }
+        <p class="hint">La publicación utiliza los datos guardados; guarda los cambios de otras secciones antes de publicar.</p>
+      </section>
+    }
+  }
+</section>

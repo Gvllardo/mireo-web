@@ -42,6 +42,10 @@ export class BusinessService {
     return this.http.get<CreatedBusiness>(`${this.base}/${encodeURIComponent(tenantId)}/configuration`);
   }
 
+  timeZone(tenantId: string): Observable<{ timeZone: string }> {
+    return this.http.get<{ timeZone: string }>(`${this.base}/${encodeURIComponent(tenantId)}/time-zone`);
+  }
+
   select(tenantId: string): Observable<void> {
     return this.http.post<void>(`${this.base}/${encodeURIComponent(tenantId)}/select`, {}).pipe(
       switchMap(() => this.auth.syncSession()),

@@ -92,11 +92,10 @@ export class AgendaPage {
       this.professional.set('');
       this.zone.set('UTC');
       this.today();
+      this.loadZone();
       if (this.canManage()) {
-        this.loadZone();
         this.loadProfessionals();
       } else {
-        this.zoneState.set('loading');
         this.professionalsState.set('ready');
       }
       this.loadBookings();
@@ -117,19 +116,15 @@ export class AgendaPage {
 
   protected loadZone(): void {
     this.zoneState.set('loading');
-    const staffId = this.bookings()[0]?.staffMemberId;
-    if (!this.canManage() && !staffId) {
-      this.zoneState.set('error');
-      return;
-    }
     const request = this.canManage()
       ? this.businesses.configuration(this.tenantId()).pipe(map((business) => business.settings.timeZone))
-      : this.service.professionalTimeZone(this.tenantId(), staffId!).pipe(map((result) => result.timeZone));
+      : this.businesses.timeZone(this.tenantId()).pipe(map((result) => result.timeZone));
     request.pipe(
       takeUntil(this.tenantChanged), takeUntilDestroyed(this.destroyRef),
     ).subscribe({
       next: (timeZone) => {
         try {
+          if (!timeZone) throw new RangeError('Missing business time zone');
           new Intl.DateTimeFormat('es', { timeZone }).format();
           this.zone.set(timeZone);
           this.zoneState.set('ready');
@@ -150,14 +145,12 @@ export class AgendaPage {
     ).subscribe({
       next: (bookings) => {
         this.bookings.set(bookings);
-        if (!this.canManage() && this.zoneState() !== 'ready') this.loadZone();
         const selected = this.selected();
         if (selected) this.selected.set(bookings.find((item) => item.id === selected.id) ?? null);
         this.bookingsState.set('ready');
       },
       error: () => {
         this.bookingsState.set('error');
-        if (!this.canManage()) this.zoneState.set('error');
       },
     });
   }

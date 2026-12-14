@@ -82,29 +82,38 @@ export class DashboardPage {
       this.pending.set([]);
       this.professionals.set([]);
       this.confirmation.set(null);
+      this.now.set(new Date());
+      this.loadZone();
       if (this.canManage()) {
-        this.loadZone();
         this.loadProfessionals();
       } else {
-        this.zoneState.set('ready');
         this.professionalsState.set('ready');
       }
-      this.loadBookings();
       this.loadPending();
     });
-    interval(60_000).pipe(takeUntilDestroyed()).subscribe(() => this.now.set(new Date()));
+    interval(60_000).pipe(takeUntilDestroyed()).subscribe(() => {
+      const zone = this.zone();
+      const previousDay = zone ? this.dayKey(this.now(), zone) : null;
+      this.now.set(new Date());
+      if (zone && previousDay !== this.dayKey(this.now(), zone)) this.loadBookings();
+    });
   }
 
   protected loadZone(): void {
     this.zoneState.set('loading');
-    this.businesses.configuration(this.tenantId()).pipe(
+    const request = this.canManage()
+      ? this.businesses.configuration(this.tenantId()).pipe(map((business) => business.settings.timeZone))
+      : this.businesses.timeZone(this.tenantId()).pipe(map((business) => business.timeZone));
+    request.pipe(
       takeUntil(this.tenantChanged), takeUntilDestroyed(this.destroyRef),
     ).subscribe({
-      next: (business) => {
+      next: (timeZone) => {
         try {
-          new Intl.DateTimeFormat('es', { timeZone: business.settings.timeZone }).format();
-          this.zone.set(business.settings.timeZone);
+          if (!timeZone) throw new RangeError('Missing business time zone');
+          new Intl.DateTimeFormat('es', { timeZone }).format();
+          this.zone.set(timeZone);
           this.zoneState.set('ready');
+          this.loadBookings();
         } catch {
           this.zone.set(null);
           this.zoneState.set('error');
@@ -115,9 +124,11 @@ export class DashboardPage {
   }
 
   protected loadBookings(): void {
+    const zone = this.zone();
+    if (!zone) return;
     this.bookingsReloaded.next();
     this.bookingsState.set('loading');
-    this.service.bookings(this.tenantId()).pipe(
+    this.service.bookings(this.tenantId(), undefined, this.dayKey(this.now(), zone)).pipe(
       takeUntil(this.bookingsReloaded), takeUntil(this.tenantChanged), takeUntilDestroyed(this.destroyRef),
     ).subscribe({
       next: (bookings) => { this.bookings.set(bookings); this.bookingsState.set('ready'); },

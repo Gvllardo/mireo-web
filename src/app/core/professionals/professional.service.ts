@@ -80,6 +80,11 @@ export class ProfessionalService {
   invite(tenantId: string, email: string): Observable<Invitation> {
     return this.http.post<Invitation>(`${this.tenant(tenantId)}/invitations`, { email, role: 'Professional' });
   }
+  resendInvitation(tenantId: string, invitationId: string): Observable<Invitation> {
+    return this.http.post<Invitation>(
+      `${this.tenant(tenantId)}/invitations/${encodeURIComponent(invitationId)}/resend`, {},
+    );
+  }
   weekly(tenantId: string, id: string): Observable<WeeklyAvailability> {
     return this.http.get<WeeklyAvailability>(`${this.availability(tenantId, id)}/weekly`);
   }

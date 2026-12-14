@@ -48,19 +48,16 @@ export class BookingService {
   private readonly http = inject(HttpClient);
   private readonly base = environment.apiBaseUrl;
 
-  bookings(tenantId: string, status?: BookingStatus): Observable<Booking[]> {
+  bookings(tenantId: string, status?: BookingStatus, localDate?: string): Observable<Booking[]> {
     const url = `${this.base}/tenants/${encodeURIComponent(tenantId)}/bookings`;
-    return allPages<Booking>(this.http, url, status ? { status } : {});
+    return allPages<Booking>(this.http, url, {
+      ...(status ? { status } : {}),
+      ...(localDate ? { localDate } : {}),
+    });
   }
 
   professionals(tenantId: string): Observable<Professional[]> {
     return allPages<Professional>(this.http, `${this.base}/tenants/${encodeURIComponent(tenantId)}/professionals`);
-  }
-
-  professionalTimeZone(tenantId: string, staffMemberId: string): Observable<{ timeZone: string }> {
-    return this.http.get<{ timeZone: string }>(
-      `${this.base}/tenants/${encodeURIComponent(tenantId)}/professionals/${encodeURIComponent(staffMemberId)}/availability/weekly`,
-    );
   }
 
   resolve(tenantId: string, bookingId: string, action: 'approve' | 'reject'): Observable<Booking> {

@@ -15,8 +15,9 @@
   </header>
 
   @if (business()?.role === 'Professional') {
-    <p class="notice">Estás viendo únicamente las reservas que tienes asignadas. La zona horaria del negocio no está disponible para tu rol; las fechas se muestran en UTC.</p>
-  } @else if (zoneState() === 'error') {
+    <p class="notice">Estás viendo únicamente las reservas que tienes asignadas.</p>
+  }
+  @if (zoneState() === 'error') {
     <div class="notice" role="alert">No pudimos obtener la zona horaria del negocio. Las fechas disponibles se muestran en UTC.
       <button class="text-button" type="button" (click)="loadZone()">Reintentar</button>
     </div>
@@ -27,7 +28,7 @@
     <div class="metrics">
       <article class="metric">
         <h3>Reservas de hoy</h3>
-        @if (bookingsState() === 'loading' || zoneState() === 'loading') {
+        @if (zoneState() === 'loading' || (zone() && bookingsState() === 'loading')) {
           <span class="metric-loading" role="status">Cargando…</span>
         } @else if (bookingsState() === 'ready' && zone()) {
           <strong>{{ today().length }}</strong><p>En tu agenda de hoy</p>
@@ -41,13 +42,13 @@
       </article>
       <article class="metric">
         <h3>Confirmadas hoy</h3>
-        @if (bookingsState() === 'loading' || zoneState() === 'loading') { <span class="metric-loading" role="status">Cargando…</span> }
+        @if (zoneState() === 'loading' || (zone() && bookingsState() === 'loading')) { <span class="metric-loading" role="status">Cargando…</span> }
         @else if (bookingsState() === 'ready' && zone()) { <strong>{{ confirmedCount() }}</strong><p>Reservas confirmadas</p> }
         @else { <p>No disponible</p> }
       </article>
       <article class="metric">
         <h3>Próxima reserva de hoy</h3>
-        @if (bookingsState() === 'loading' || zoneState() === 'loading') { <span class="metric-loading" role="status">Cargando…</span> }
+        @if (zoneState() === 'loading' || (zone() && bookingsState() === 'loading')) { <span class="metric-loading" role="status">Cargando…</span> }
         @else if (bookingsState() === 'ready' && zone()) {
           @if (nextBooking(); as next) { <strong class="metric-time">{{ formatTime(next.startAt) }}</strong><p>{{ next.customerName }}</p> }
           @else { <p>Sin próximas reservas hoy</p> }
@@ -59,9 +60,9 @@
   <div class="dashboard-columns">
     <section class="panel" aria-labelledby="agenda-title">
       <div class="section-heading"><div><p class="eyebrow">TU TIEMPO, EN ORDEN</p><h2 id="agenda-title">Agenda de hoy</h2></div></div>
-      @if (zoneState() === 'loading' || bookingsState() === 'loading') {
+      @if (zoneState() === 'loading' || (zone() && bookingsState() === 'loading')) {
         <p role="status">Cargando agenda…</p><app-skeleton variant="list" />
-      } @else if (bookingsState() === 'error') {
+      } @else if (zone() && bookingsState() === 'error') {
         <div class="empty" role="alert"><p>No pudimos cargar la agenda.</p><button class="text-button" type="button" (click)="loadBookings()">Intentar de nuevo</button></div>
       } @else if (!zone()) {
         <div class="empty"><p>Necesitamos la zona horaria del negocio para mostrar la agenda de hoy.</p></div>

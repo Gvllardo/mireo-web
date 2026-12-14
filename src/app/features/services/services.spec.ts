@@ -176,7 +176,7 @@ describe('Gestión de servicios', () => {
     expect(element.textContent).toContain('Ingresa un precio');
     input(element, 'service-name', '   ');
     input(element, 'service-duration', '1.5');
-    input(element, 'service-price', '1.001');
+    input(element, 'service-price', '10000000000');
     input(element, 'buffer-before', '-1');
     input(element, 'buffer-after', '2147483648');
     submit(element);
@@ -186,7 +186,7 @@ describe('Gestión de servicios', () => {
     input(element, 'service-name', '  Masaje  ');
     input(element, 'service-description', '  Relajante  ');
     input(element, 'service-duration', '60');
-    input(element, 'service-price', '0.29');
+    input(element, 'service-price', '16500');
     input(element, 'buffer-before', '0');
     input(element, 'buffer-after', '15');
     submit(element);
@@ -194,7 +194,7 @@ describe('Gestión de servicios', () => {
     csrf();
     const create = requests.expectOne(base);
     expect(create.request.method).toBe('POST');
-    expect(create.request.body).toEqual({ name: 'Masaje', description: 'Relajante', durationMinutes: 60, price: 0.29, bufferBeforeMinutes: 0, bufferAfterMinutes: 15 });
+    expect(create.request.body).toEqual({ name: 'Masaje', description: 'Relajante', durationMinutes: 60, price: 16500, bufferBeforeMinutes: 0, bufferAfterMinutes: 15 });
     create.flush({ ...service, name: 'Masaje' }, { status: 201, statusText: 'Created' });
     await tick();
     list().flush(page([service]));
@@ -206,25 +206,116 @@ describe('Gestión de servicios', () => {
     const harness = await open('/app/tenant/services/one/edit', 'Administrator');
     const element = harness.routeNativeElement as HTMLElement;
     expect(element.textContent).toContain('Cargando servicio');
-    requests.expectOne(`${base}/one`).flush(service);
+    requests.expectOne(`${base}/one`).flush({ ...service, price: 25000 });
     harness.detectChanges();
     expect(element.querySelector<HTMLInputElement>('#service-name')?.value).toBe('Corte');
+    expect(element.querySelector<HTMLInputElement>('#service-price')?.value).toBe('25.000');
     input(element, 'service-name', 'Corte nuevo');
     input(element, 'service-description', '');
     submit(element);
     csrf();
     const update = requests.expectOne(`${base}/one`);
     expect(update.request.method).toBe('PUT');
-    expect(update.request.body).toEqual({ name: 'Corte nuevo', description: null, durationMinutes: 45, price: 25000.5, bufferBeforeMinutes: 5, bufferAfterMinutes: 10 });
+    expect(update.request.body).toEqual({ name: 'Corte nuevo', description: null, durationMinutes: 45, price: 25000, bufferBeforeMinutes: 5, bufferAfterMinutes: 10 });
     update.flush({ errors: { Name: ['El nombre no es válido.'] } }, { status: 400, statusText: 'Bad Request' });
     harness.detectChanges();
     expect(element.textContent).toContain('El nombre no es válido.');
     expect(element.querySelector<HTMLInputElement>('#service-name')?.value).toBe('Corte nuevo');
     submit(element);
-    requests.expectOne(`${base}/one`).flush({ ...service, name: 'Corte nuevo' });
+    expect(element.querySelector<HTMLInputElement>('#service-price')?.value).toBe('25.000');
+    requests.expectOne(`${base}/one`).flush({ ...service, name: 'Corte nuevo', price: 25000 });
     await tick();
-    list().flush(page([service]));
+    list().flush(page([{ ...service, name: 'Corte nuevo', price: 25000 }]));
+    harness.detectChanges();
+    expect(harness.routeNativeElement?.textContent).toContain('25.000 CLP');
     expect(TestBed.inject(Router).url).toBe('/app/tenant/services');
+  });
+
+  it('formatea el precio al escribir y editar sin aceptar caracteres no numéricos', async () => {
+    const harness = await open('/app/tenant/services/new');
+    const element = harness.routeNativeElement as HTMLElement;
+    const price = element.querySelector<HTMLInputElement>('#service-price')!;
+    const edit = (start: number, end: number, inserted: string, inputType: string, from = start, to = end) => {
+      price.setSelectionRange(start, end);
+      const before = new InputEvent('beforeinput', {
+        bubbles: true, cancelable: true, inputType, data: inputType.startsWith('insert') ? inserted : null,
+      });
+      if (!price.dispatchEvent(before)) return false;
+      price.setRangeText(inserted, from, to, 'end');
+      price.dispatchEvent(new InputEvent('input', { bubbles: true, inputType, data: inserted }));
+      return true;
+    };
+    for (const digit of '16500') edit(price.value.length, price.value.length, digit, 'insertText');
+    expect(price.value).toBe('16.500');
+    expect(price.selectionStart).toBe(6);
+    for (const invalid of ['a', ' ', '-', '+', ',', '.']) {
+      expect(edit(price.value.length, price.value.length, invalid, 'insertText')).toBe(false);
+      expect(price.value).toBe('16.500');
+    }
+    expect(edit(0, price.value.length, '1.500', 'insertFromPaste')).toBe(false);
+    expect(price.value).toBe('16.500');
+    price.setSelectionRange(0, price.value.length);
+    price.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, cancelable: true, inputType: 'insertFromPaste', data: null }));
+    price.setRangeText('16.5', 0, price.value.length, 'end');
+    price.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste', data: null }));
+    expect(price.value).toBe('16.500');
+    price.value = '16.5a00';
+    price.setSelectionRange(5, 5);
+    price.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste', data: null }));
+    expect(price.value).toBe('16.500');
+
+    input(element, 'service-name', 'Servicio');
+    input(element, 'service-duration', '30');
+    submit(element);
+    csrf();
+    const request = requests.expectOne(base);
+    expect(request.request.body.price).toBe(16500);
+    request.flush(null, { status: 503, statusText: 'Unavailable' });
+
+    edit(1, 1, '2', 'insertText');
+    expect(price.value).toBe('126.500');
+    expect(price.selectionStart).toBe(2);
+    edit(0, price.value.length, '16500', 'insertText');
+    edit(3, 3, '', 'deleteContentBackward', 2, 3);
+    expect(price.value).toBe('1.500');
+    expect(price.selectionStart).toBe(1);
+    edit(0, price.value.length, '16500', 'insertText');
+    edit(2, 2, '', 'deleteContentForward', 2, 3);
+    expect(price.value).toBe('1.600');
+    edit(0, price.value.length, '1500000', 'insertText');
+    expect(price.value).toBe('1.500.000');
+    edit(0, price.value.length, '', 'deleteContentBackward');
+    submit(element);
+    harness.detectChanges();
+    expect(element.textContent).toContain('Ingresa un precio entero');
+    input(element, 'service-price', '0');
+    submit(element);
+    const zero = requests.expectOne(base);
+    expect(zero.request.body.price).toBe(0);
+    zero.flush(null, { status: 503, statusText: 'Unavailable' });
+  });
+
+  it('exige reemplazar explícitamente un precio decimal existente', async () => {
+    const harness = await open('/app/tenant/services/one/edit');
+    requests.expectOne(`${base}/one`).flush(service);
+    harness.detectChanges();
+    const element = harness.routeNativeElement as HTMLElement;
+    expect(element.textContent).toContain('Precio anterior: 25.000,50 CLP');
+    expect(element.querySelector<HTMLInputElement>('#service-price')?.value).toBe('');
+    submit(element);
+    harness.detectChanges();
+    requests.expectNone(`${api}/auth/csrf`);
+    expect(element.textContent).toContain('Ingresa un precio entero');
+    input(element, 'service-price', '16500');
+    submit(element);
+    csrf();
+    const update = requests.expectOne(`${base}/one`);
+    expect(update.request.body.price).toBe(16500);
+    update.flush({ ...service, price: 16500 });
+    await tick();
+    list().flush(page([{ ...service, price: 16500 }]));
+    harness.detectChanges();
+    expect(harness.routeNativeElement?.textContent).toContain('16.500 CLP');
   });
 
   it('permite recuperar una edición cuyo servicio no se pudo cargar', async () => {
@@ -256,12 +347,12 @@ describe('Gestión de servicios', () => {
     input(element, 'service-name', 'a'.repeat(200));
     input(element, 'service-description', 'b'.repeat(2000));
     input(element, 'service-duration', '2147483647');
-    input(element, 'service-price', '9999999999.99');
+    input(element, 'service-price', '9999999999');
     input(element, 'buffer-after', '2147483647');
     submit(element);
     csrf();
     const create = requests.expectOne(base);
-    expect(create.request.body).toMatchObject({ durationMinutes: 2147483647, price: 9999999999.99, bufferAfterMinutes: 2147483647 });
+    expect(create.request.body).toMatchObject({ durationMinutes: 2147483647, price: 9999999999, bufferAfterMinutes: 2147483647 });
     create.flush(null, { status: 503, statusText: 'Unavailable' });
     harness.detectChanges();
     expect(notices()).toContain('comprueba el catálogo antes de volver a intentarlo');

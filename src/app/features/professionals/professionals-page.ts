@@ -47,6 +47,8 @@ export class ProfessionalsPage {
   protected readonly invitations = signal<Invitation[]>([]);
   protected readonly invitationError = signal('');
   protected readonly inviting = signal(false);
+  protected readonly resendConfirmation = signal<string | null>(null);
+  protected readonly resending = signal<string | null>(null);
   protected email = '';
 
   constructor() {
@@ -62,6 +64,7 @@ export class ProfessionalsPage {
       this.invitations.set([]);
       this.email = '';
       this.invitationError.set('');
+      this.resendConfirmation.set(null);
       if (this.canManage()) { this.load(); this.loadInvitations(); }
     });
   }
@@ -137,5 +140,26 @@ export class ProfessionalsPage {
   protected invitationStatus(invitation: Invitation): string {
     if (invitation.status === 'Pending' && Date.parse(invitation.expiresAt) <= Date.now()) return 'Vencida';
     return { Pending: 'Pendiente', Accepted: 'Aceptada', Expired: 'Vencida', Revoked: 'Revocada' }[invitation.status];
+  }
+
+  protected canResend(invitation: Invitation): boolean {
+    return invitation.status === 'Pending' && Date.parse(invitation.expiresAt) > Date.now();
+  }
+
+  protected resend(invitation: Invitation): void {
+    if (!this.canManage() || this.resending() || !this.canResend(invitation)
+      || this.resendConfirmation() !== invitation.id) return;
+    this.resending.set(invitation.id);
+    this.api.resendInvitation(this.tenantId(), invitation.id).pipe(
+      takeUntil(this.contextChanged), takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.resending.set(null)),
+    ).subscribe({
+      next: (updated) => {
+        this.invitations.update((items) => items.map((item) => item.id === updated.id ? updated : item));
+        this.resendConfirmation.set(null);
+        this.notifications.show('success', 'Invitación reenviada y correo puesto en cola para envío.');
+      },
+      error: (error: unknown) => this.notifications.show('error', professionalErrorMessage(error)),
+    });
   }
 }

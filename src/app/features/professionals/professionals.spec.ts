@@ -172,6 +172,50 @@ describe('Gestión de profesionales', () => {
     requests.expectNone((req) => req.url === `${base}/professionals`);
   });
 
+  it('confirma el reenvío, evita duplicados, muestra errores y actualiza la expiración', async () => {
+    const harness = await open();
+    get(`${base}/professionals`).flush(page([]));
+    const pending = { id: 'a', email: 'a@example.com', status: 'Pending', expiresAt: '2099-01-01T00:00:00Z' };
+    get(`${base}/invitations`).flush([
+      pending,
+      { ...pending, id: 'b', status: 'Accepted' },
+      { ...pending, id: 'c', status: 'Revoked' },
+      { ...pending, id: 'd', status: 'Expired' },
+      { ...pending, id: 'e', expiresAt: '2020-01-01T00:00:00Z' },
+    ]);
+    harness.detectChanges();
+    const element = harness.routeNativeElement as HTMLElement;
+    expect([...element.querySelectorAll('button')].filter((b) => b.textContent?.trim() === 'Reenviar invitación').length).toBe(1);
+    click(element, 'Reenviar invitación');
+    harness.detectChanges();
+    expect(element.textContent).toContain('El enlace anterior dejará de funcionar');
+    const actions = element.querySelector<HTMLElement>('.rows .actions')!;
+    expect(actions).toBeTruthy();
+    expect(actions.querySelector('.button')?.textContent).toContain('Confirmar reenvío');
+    expect(actions.querySelector('.secondary')?.textContent).toContain('Cancelar');
+    expect(getComputedStyle(actions).gap).toBe('0.8rem');
+    expect(getComputedStyle(actions).flexWrap).toBe('wrap');
+    requests.expectNone(`${base}/invitations/a/resend`);
+    click(element, 'Cancelar');
+    harness.detectChanges();
+    click(element, 'Reenviar invitación');
+    harness.detectChanges();
+    click(element, 'Confirmar reenvío');
+    csrf();
+    const request = requests.expectOne(`${base}/invitations/a/resend`);
+    harness.detectChanges();
+    expect(element.textContent).toContain('Reenviando');
+    expect([...element.querySelectorAll('button')].find((b) => b.textContent?.includes('Reenviando'))?.disabled).toBe(true);
+    request.flush(null, { status: 500, statusText: 'Error' });
+    harness.detectChanges();
+    expect(notices()).toContain('No pudimos conectar');
+    click(element, 'Confirmar reenvío');
+    requests.expectOne(`${base}/invitations/a/resend`).flush({ ...pending, expiresAt: '2099-02-02T12:00:00Z' });
+    harness.detectChanges();
+    expect(element.textContent).toContain('02/02/2099');
+    expect(notices()).toContain('Invitación reenviada');
+  });
+
   it('navega desde el listado y conserva la búsqueda al volver', async () => {
     const harness = await open();
     initial();

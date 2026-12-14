@@ -127,7 +127,7 @@ describe('Agenda', () => {
   it('permite al profesional finalizar sus reservas pero no ejecutar acciones de gestión', async () => {
     const harness = await open('Professional');
     getBookings().flush(page([booking]));
-    requests.expectOne(`${base}/professionals/staff/availability/weekly`).flush({ staffMemberId: 'staff', timeZone: 'America/Santiago', blocks: [] });
+    requests.expectOne(`${base}/time-zone`).flush({ timeZone: 'America/Santiago' });
     setDate(harness);
     const element = harness.routeNativeElement as HTMLElement;
     expect(element.textContent).toContain('America/Santiago');
@@ -148,12 +148,14 @@ describe('Agenda', () => {
     requests.expectNone(`${base}/configuration`);
   });
 
-  it('explica el uso de UTC cuando no hay forma de obtener la zona horaria del profesional', async () => {
+  it('obtiene la zona horaria aunque el profesional no tenga reservas', async () => {
     const harness = await open('Professional');
     getBookings().flush(page([]));
+    requests.expectOne(`${base}/time-zone`).flush({ timeZone: 'America/Santiago' });
     harness.detectChanges();
     const element = harness.routeNativeElement as HTMLElement;
-    expect(element.textContent).toContain('las fechas se muestran en UTC');
+    expect(element.textContent).toContain('America/Santiago');
+    expect(element.textContent).not.toContain('las fechas se muestran en UTC');
     expect(element.textContent).toContain('Tu agenda está despejada');
     requests.expectNone((req) => req.url.includes('/availability/weekly'));
   });
@@ -161,8 +163,7 @@ describe('Agenda', () => {
   it('registra la inasistencia de una reserva asignada y refresca el estado', async () => {
     const harness = await open('Professional');
     getBookings().flush(page([booking]));
-    requests.expectOne(`${base}/professionals/staff/availability/weekly`)
-      .flush({ staffMemberId: 'staff', timeZone: 'America/Santiago', blocks: [] });
+    requests.expectOne(`${base}/time-zone`).flush({ timeZone: 'America/Santiago' });
     setDate(harness);
     const element = harness.routeNativeElement as HTMLElement;
     (element.querySelector('.booking') as HTMLButtonElement).click();

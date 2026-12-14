@@ -26,8 +26,9 @@
         <div class="form-grid">
           <div class="field"><label for="service-duration">Duración <span>· minutos</span></label><input id="service-duration" type="number" formControlName="durationMinutes" min="1" max="2147483647" step="1" [attr.aria-invalid]="invalid('durationMinutes')" [attr.aria-describedby]="invalid('durationMinutes') ? 'duration-error' : null" />
             @if (invalid('durationMinutes')) { <span class="field-error" id="duration-error">Ingresa minutos enteros entre 1 y 2147483647.</span> }</div>
-          <div class="field"><label for="service-price">Precio <span>· {{ currency() }}</span></label><input id="service-price" type="number" formControlName="price" min="0" max="9999999999.99" step="0.01" [attr.aria-invalid]="invalid('price')" [attr.aria-describedby]="invalid('price') ? 'price-error' : null" />
-            @if (invalid('price')) { <span class="field-error" id="price-error">Ingresa un precio entre 0 y 9999999999,99, con hasta dos decimales.</span> }</div>
+          <div class="field"><label for="service-price">Precio <span>· {{ currency() }}</span></label><input id="service-price" type="text" inputmode="numeric" formControlName="price" (beforeinput)="beforePriceInput($event)" (input)="priceInput($event)" [attr.aria-invalid]="invalid('price')" [attr.aria-describedby]="previousDecimalPrice() ? (invalid('price') ? 'previous-price price-error' : 'previous-price') : (invalid('price') ? 'price-error' : null)" />
+            @if (previousDecimalPrice(); as previous) { <span id="previous-price">Precio anterior: {{ previous }} {{ currency() }}. Ingresa un nuevo precio entero para guardar.</span> }
+            @if (invalid('price')) { <span class="field-error" id="price-error">Ingresa un precio entero entre 0 y 9.999.999.999.</span> }</div>
         </div>
         <div class="form-section"><h2>Tiempo de preparación</h2><p>Reserva unos minutos antes o después de cada cita, si lo necesitas.</p></div>
         <div class="form-grid">

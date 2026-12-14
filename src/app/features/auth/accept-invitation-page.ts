@@ -69,6 +69,7 @@ import { passwordValidator } from './password.validator';
               autocomplete="name"
             />
           </div>
+          @if (auth.state() !== 'authenticated') {
           <div class="field">
             <label for="password">Contraseña para una cuenta nueva</label>
             <input
@@ -83,6 +84,9 @@ import { passwordValidator } from './password.validator';
               caracteres, con mayúscula, minúscula, número y carácter especial.
             </p>
           </div>
+          } @else {
+            <p class="hint">Sesión iniciada como {{ auth.user()?.email }}. No necesitas una contraseña nueva.</p>
+          }
           @if (error()) {
             <p class="error alert" role="alert">{{ error() }}</p>
           }
@@ -106,7 +110,7 @@ import { passwordValidator } from './password.validator';
 })
 export class AcceptInvitationPage implements OnInit {
   private readonly fb = inject(FormBuilder).nonNullable;
-  private readonly auth = inject(AuthService);
+  protected readonly auth = inject(AuthService);
   private readonly link = inject(EmailLinkService);
   private readonly destroyRef = inject(DestroyRef);
   protected token: string | null = null;
@@ -133,6 +137,7 @@ export class AcceptInvitationPage implements OnInit {
     this.token = this.link.takeInvitation();
     this.complete.set(false);
     this.signIn.set(false);
+    this.accountMismatch.set(false);
     this.error.set('');
   }
 
@@ -172,17 +177,18 @@ export class AcceptInvitationPage implements OnInit {
             }
             if (code === 'invitation_account_mismatch') {
               this.accountMismatch.set(true);
-              this.error.set('Esta invitación corresponde a otra cuenta.');
+              this.error.set('Esta invitación corresponde a otra cuenta. Cierra sesión y utiliza la cuenta correspondiente.');
               return;
             }
-            if (
-              code === 'invitation_expired' ||
-              code === 'invitation_unavailable' ||
-              code === 'invitation_token_invalid'
-            ) {
-              this.error.set(
-                'La invitación no es válida, ya fue utilizada o ha vencido. Solicita una nueva al negocio.',
-              );
+            const invitationErrors: Record<string, string> = {
+              invitation_expired: 'La invitación ha vencido. Solicita una nueva al negocio.',
+              invitation_accepted: 'Esta invitación ya fue aceptada.',
+              invitation_revoked: 'Esta invitación fue revocada. Solicita una nueva al negocio.',
+              invitation_unavailable: 'Esta invitación ya no está disponible. Solicita una nueva al negocio.',
+              invitation_token_invalid: 'El enlace de invitación no es válido. Solicita uno nuevo al negocio.',
+            };
+            if (code && invitationErrors[code]) {
+              this.error.set(invitationErrors[code]);
               return;
             }
             if (code === 'password_required') {

@@ -1,0 +1,248 @@
+import { provideHttpClient, withInterceptors, withNoXsrfProtection } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { firstValueFrom } from 'rxjs';
+import { environment } from '../../../environments/environment';
+import { routes } from '../../app.routes';
+import { AuthService, Membership } from '../../core/auth/auth.service';
+import { BusinessConfiguration, BusinessConfigurationService, configurationRequest } from '../../core/businesses/business-configuration.service';
+import { apiErrorInterceptor, credentialsInterceptor, csrfInterceptor } from '../../core/http/api.interceptors';
+import { NotificationService } from '../../core/notifications/notification.service';
+
+const api = environment.apiBaseUrl;
+const url = `${api}/tenants/tenant/configuration`;
+const config: BusinessConfiguration = {
+  tenantId: 'tenant', name: 'Negocio', slug: 'negocio', category: 'BeautyAndAesthetics',
+  createdAt: '2026-01-01', updatedAt: '2026-01-01',
+  settings: {
+    timeZone: 'America/Santiago', bookingAdvanceLimitDays: 30, pendingExpirationHours: 24,
+    cancellationMinimumNoticeHours: 12, allowCustomerCancellation: true,
+    allowCustomerRescheduling: false, updatedAt: '2026-01-01',
+  },
+  publicProfile: {
+    displayName: 'Mi negocio', description: 'Descripción', logoUrl: 'https://example.com/logo',
+    coverImageUrl: null, contactEmail: 'contacto@example.com', contactPhone: null,
+    address: null, isPublished: false, updatedAt: '2026-01-01',
+  },
+};
+
+describe('Configuración del negocio', () => {
+  let requests: HttpTestingController;
+
+  async function open(role: Membership['role'] = 'Owner') {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter(routes),
+        provideHttpClient(withNoXsrfProtection(), withInterceptors([credentialsInterceptor, apiErrorInterceptor, csrfInterceptor])),
+        provideHttpClientTesting(),
+      ],
+    });
+    requests = TestBed.inject(HttpTestingController);
+    const initialized = firstValueFrom(TestBed.inject(AuthService).initialize());
+    requests.expectOne(`${api}/auth/me`).flush({
+      id: 'user', email: 'user@example.com', emailConfirmed: true, activeTenantId: 'tenant',
+      memberships: [{ tenantId: 'tenant', tenantName: 'Negocio', tenantSlug: 'negocio', category: null, role, status: 'Active' }],
+    });
+    await initialized;
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/app/tenant/settings');
+    harness.detectChanges();
+    return harness;
+  }
+
+  function click(element: HTMLElement, label: string) {
+    const button = [...element.querySelectorAll<HTMLButtonElement>('button')]
+      .find((item) => (item.querySelector('.label')?.textContent ?? item.textContent)?.trim() === label);
+    expect(button, label).toBeTruthy();
+    button!.click();
+  }
+
+  function input(element: HTMLElement, id: string, value: string) {
+    const field = element.querySelector<HTMLInputElement>(`#${id}`)!;
+    field.value = value;
+    field.dispatchEvent(new Event('input'));
+    field.dispatchEvent(new Event('blur'));
+  }
+
+  function submit(element: HTMLElement) {
+    element.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  }
+
+  const notices = () => TestBed.inject(NotificationService).notifications().map((item) => item.message).join(' ');
+  const get = () => requests.expectOne((request) => request.url === url && request.method === 'GET');
+  const put = () => requests.expectOne((request) => request.url === url && request.method === 'PUT');
+
+  afterEach(() => requests.verify());
+
+  it('carga, valida el slug y guarda conservando la configuración actual del servidor', async () => {
+    const harness = await open();
+    const element = harness.routeNativeElement as HTMLElement;
+    expect(element.textContent).toContain('Cargando configuración');
+    get().flush(config);
+    harness.detectChanges();
+    expect(element.textContent).toContain('Belleza y estética');
+    expect(element.textContent).toContain('/reservar/negocio');
+    input(element, 'settings-slug', 'invalido--slug');
+    submit(element);
+    harness.detectChanges();
+    expect(element.textContent).toContain('sin espacios ni guiones consecutivos');
+    expect(notices()).toContain('Revisa los campos');
+    requests.expectNone(url);
+    input(element, 'settings-name', 'Nuevo nombre');
+    input(element, 'settings-slug', 'nuevo-slug');
+    submit(element);
+    const latest = { ...config, settings: { ...config.settings, bookingAdvanceLimitDays: 45 } };
+    get().flush(latest);
+    requests.expectOne(`${api}/auth/csrf`).flush({ requestToken: 'token' });
+    const update = put();
+    expect(update.request.headers.get('X-CSRF-TOKEN')).toBe('token');
+    expect(update.request.body).toEqual({ ...configurationRequest(latest), name: 'Nuevo nombre', slug: 'nuevo-slug' });
+    update.flush({ ...latest, name: 'Nuevo nombre', slug: 'nuevo-slug' });
+    harness.detectChanges();
+    expect(notices()).toContain('Configuración guardada');
+  });
+
+  it('informa conflictos de slug sin afirmar que está disponible', async () => {
+    const harness = await open();
+    get().flush(config);
+    harness.detectChanges();
+    const element = harness.routeNativeElement as HTMLElement;
+    input(element, 'settings-slug', 'ocupado');
+    submit(element);
+    get().flush(config);
+    requests.expectOne(`${api}/auth/csrf`).flush({ requestToken: 'token' });
+    put().flush({ code: 'business_slug_conflict' }, { status: 409, statusText: 'Conflict' });
+    harness.detectChanges();
+    expect(notices()).toContain('ya está en uso');
+    expect(element.querySelector<HTMLInputElement>('#settings-slug')?.value).toBe('ocupado');
+  });
+
+  it('publica y despublica usando solo los datos guardados y muestra el enlace', async () => {
+    const harness = await open();
+    get().flush(config);
+    harness.detectChanges();
+    const element = harness.routeNativeElement as HTMLElement;
+    input(element, 'settings-name', 'Cambio sin guardar');
+    click(element, 'Página pública');
+    harness.detectChanges();
+    expect(element.textContent).toContain('Borrador');
+    click(element, 'Publicar página');
+    get().flush(config);
+    requests.expectOne(`${api}/auth/csrf`).flush({ requestToken: 'token' });
+    const publish = put();
+    expect(publish.request.body).toEqual({ ...configurationRequest(config), isPublished: true });
+    const published = { ...config, publicProfile: { ...config.publicProfile, isPublished: true } };
+    publish.flush(published);
+    harness.detectChanges();
+    expect(notices()).toContain('Página publicada');
+    expect(element.querySelector<HTMLAnchorElement>('a[href$="/reservar/negocio"]')).toBeTruthy();
+    click(element, 'Despublicar página');
+    get().flush(published);
+    const unpublish = put();
+    expect(unpublish.request.body.isPublished).toBe(false);
+    unpublish.flush(config);
+    harness.detectChanges();
+    expect(notices()).toContain('Página despublicada');
+    expect(element.querySelector('a[href$="/reservar/negocio"]')).toBeNull();
+    click(element, 'General');
+    harness.detectChanges();
+    expect(element.querySelector<HTMLInputElement>('#settings-name')?.value).toBe('Cambio sin guardar');
+  });
+
+  it('permite editar contacto y zona horaria con validación', async () => {
+    const harness = await open();
+    get().flush(config);
+    harness.detectChanges();
+    const element = harness.routeNativeElement as HTMLElement;
+    click(element, 'Contacto');
+    harness.detectChanges();
+    input(element, 'settings-email', 'invalido');
+    submit(element);
+    harness.detectChanges();
+    expect(element.textContent).toContain('Ingresa un correo válido');
+    requests.expectNone(url);
+    input(element, 'settings-email', 'nuevo@example.com');
+    submit(element);
+    get().flush(config);
+    requests.expectOne(`${api}/auth/csrf`).flush({ requestToken: 'token' });
+    const contact = put();
+    expect(contact.request.body.contactEmail).toBe('nuevo@example.com');
+    contact.flush({ ...config, publicProfile: { ...config.publicProfile, contactEmail: 'nuevo@example.com' } });
+    harness.detectChanges();
+    click(element, 'Horarios y zona horaria');
+    harness.detectChanges();
+    input(element, 'settings-zone', 'Not_A_Zone');
+    submit(element);
+    requests.expectNone(url);
+    input(element, 'settings-zone', 'America/Bogota');
+    submit(element);
+    get().flush(config);
+    const zone = put();
+    expect(zone.request.body.timeZone).toBe('America/Bogota');
+    zone.flush({ ...config, settings: { ...config.settings, timeZone: 'America/Bogota' } });
+  });
+
+  it('informa la zona horaria rechazada por el servidor sin perder el dato ingresado', async () => {
+    const harness = await open();
+    get().flush(config);
+    harness.detectChanges();
+    const element = harness.routeNativeElement as HTMLElement;
+    click(element, 'Horarios y zona horaria');
+    harness.detectChanges();
+    input(element, 'settings-zone', 'America/Inexistente');
+    submit(element);
+    get().flush(config);
+    requests.expectOne(`${api}/auth/csrf`).flush({ requestToken: 'token' });
+    put().flush({ code: 'time_zone_invalid' }, { status: 400, statusText: 'Bad Request' });
+    expect(notices()).toContain('La zona horaria no es válida');
+    expect(element.querySelector<HTMLInputElement>('#settings-zone')?.value).toBe('America/Inexistente');
+  });
+
+  it('Administrator consulta sin opciones de modificación', async () => {
+    const harness = await open('Administrator');
+    get().flush(config);
+    harness.detectChanges();
+    const element = harness.routeNativeElement as HTMLElement;
+    expect(element.textContent).toContain('Solo la persona propietaria');
+    expect(element.querySelector<HTMLFieldSetElement>('fieldset')?.disabled).toBe(true);
+    expect(element.querySelector('button[type="submit"]')).toBeNull();
+    click(element, 'Página pública');
+    harness.detectChanges();
+    expect(element.textContent).not.toContain('Publicar página');
+    requests.expectNone(url);
+  });
+
+  it('Professional no ve el enlace ni consulta configuración aunque entre por URL', async () => {
+    const harness = await open('Professional');
+    const element = harness.routeNativeElement as HTMLElement;
+    expect(element.querySelector('nav a[href="/app/tenant/settings"]')).toBeNull();
+    expect(element.textContent).toContain('Solo propietarios y administradores');
+    requests.expectNone(url);
+  });
+
+  it('muestra errores de carga y permite reintentar', async () => {
+    const harness = await open();
+    get().flush(null, { status: 503, statusText: 'Unavailable' });
+    harness.detectChanges();
+    const element = harness.routeNativeElement as HTMLElement;
+    expect(element.textContent).toContain('No pudimos cargar');
+    click(element, 'Intentar de nuevo');
+    get().flush(config);
+    harness.detectChanges();
+    expect(element.textContent).toContain('Información general');
+  });
+
+  it('el servicio usa el id codificado y envía el contrato completo', async () => {
+    await open('Professional');
+    const service = TestBed.inject(BusinessConfigurationService);
+    const result = firstValueFrom(service.update('id/otro', configurationRequest(config)));
+    requests.expectOne(`${api}/auth/csrf`).flush({ requestToken: 'token' });
+    const request = requests.expectOne(`${api}/tenants/id%2Fotro/configuration`);
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body).toEqual(configurationRequest(config));
+    request.flush(config);
+    await expect(result).resolves.toEqual(config);
+  });
+});

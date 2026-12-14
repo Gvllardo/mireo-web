@@ -14,9 +14,14 @@ import { HttpErrorResponse } from '@angular/common/http';
 
 const integer: ValidatorFn = (control: AbstractControl): ValidationErrors | null =>
   control.value === null || Number.isInteger(control.value) ? null : { integer: true };
-const money: ValidatorFn = (control: AbstractControl): ValidationErrors | null =>
-  control.value === null || (typeof control.value === 'number' && /^\d+(\.\d{1,2})?$/.test(String(control.value)))
-    ? null : { money: true };
+const maxPrice = 9999999999;
+const money: ValidatorFn = (control: AbstractControl): ValidationErrors | null => {
+  const value: unknown = control.value;
+  if (value === '') return null;
+  return typeof value === 'string' && /^\d{1,3}(\.\d{3})*$/.test(value)
+    && Number(value.replaceAll('.', '')) <= maxPrice ? null : { money: true };
+};
+const formatPrice = (digits: string): string => digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 const nonBlank: ValidatorFn = (control: AbstractControl): ValidationErrors | null =>
   typeof control.value === 'string' && control.value.trim().length > 0 ? null : { blank: true };
 const intMax = 2147483647;
@@ -35,9 +40,12 @@ export class ServiceFormPage {
   private readonly fb = inject(FormBuilder);
   private readonly destroyRef = inject(DestroyRef);
   private readonly contextChanged = new Subject<void>();
+  private priceDisplay = '';
+  private priceSelection: [number, number] | null = null;
   protected readonly tenantId = signal('');
   protected readonly serviceId = signal<string | null>(null);
   protected readonly currency = signal('CLP');
+  protected readonly previousDecimalPrice = signal<string | null>(null);
   protected readonly canManage = computed(() => this.auth.memberships().some((membership) =>
     membership.tenantId.toLowerCase() === this.tenantId().toLowerCase()
       && membership.status === 'Active'
@@ -50,7 +58,7 @@ export class ServiceFormPage {
     name: this.fb.nonNullable.control('', [Validators.required, Validators.maxLength(200), nonBlank]),
     description: this.fb.nonNullable.control('', [Validators.maxLength(2000)]),
     durationMinutes: this.fb.control<number | null>(null, [Validators.required, Validators.min(1), Validators.max(intMax), integer]),
-    price: this.fb.control<number | null>(null, [Validators.required, Validators.min(0), Validators.max(9999999999.99), money]),
+    price: this.fb.nonNullable.control('', [Validators.required, money]),
     bufferBeforeMinutes: this.fb.control<number | null>(0, [Validators.required, Validators.min(0), Validators.max(intMax), integer]),
     bufferAfterMinutes: this.fb.control<number | null>(0, [Validators.required, Validators.min(0), Validators.max(intMax), integer]),
   });
@@ -66,7 +74,10 @@ export class ServiceFormPage {
       this.tenantId.set(tenantId);
       this.serviceId.set(serviceId);
       this.currency.set('CLP');
-      this.form.reset({ name: '', description: '', durationMinutes: null, price: null, bufferBeforeMinutes: 0, bufferAfterMinutes: 0 });
+      this.priceDisplay = '';
+      this.priceSelection = null;
+      this.previousDecimalPrice.set(null);
+      this.form.reset({ name: '', description: '', durationMinutes: null, price: '', bufferBeforeMinutes: 0, bufferAfterMinutes: 0 });
       this.error.set('');
       if (this.canManage()) {
         if (serviceId) this.load();
@@ -85,9 +96,14 @@ export class ServiceFormPage {
     ).subscribe({
       next: (service) => {
         this.currency.set(service.currency);
+        const integerPrice = Number.isInteger(service.price);
+        this.priceDisplay = integerPrice ? formatPrice(String(service.price)) : '';
+        this.previousDecimalPrice.set(integerPrice ? null : new Intl.NumberFormat('es-CL', {
+          minimumFractionDigits: 2, maximumFractionDigits: 2,
+        }).format(service.price));
         this.form.reset({
           name: service.name, description: service.description ?? '', durationMinutes: service.durationMinutes,
-          price: service.price, bufferBeforeMinutes: service.bufferBeforeMinutes, bufferAfterMinutes: service.bufferAfterMinutes,
+          price: this.priceDisplay, bufferBeforeMinutes: service.bufferBeforeMinutes, bufferAfterMinutes: service.bufferAfterMinutes,
         });
         this.state.set('ready');
       },
@@ -100,12 +116,73 @@ export class ServiceFormPage {
     return control.invalid && control.touched;
   }
 
+  protected beforePriceInput(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    this.priceSelection = [input.selectionStart ?? 0, input.selectionEnd ?? 0];
+    if (event instanceof InputEvent && event.inputType.startsWith('insert')
+      && event.data !== null && !/^\d*$/.test(event.data)) {
+      event.preventDefault();
+      this.priceSelection = null;
+    }
+  }
+
+  protected priceInput(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const raw = input.value;
+    const previous = this.priceDisplay;
+    let start = 0;
+    while (start < previous.length && start < raw.length && previous[start] === raw[start]) start++;
+    let end = 0;
+    while (end < previous.length - start && end < raw.length - start
+      && previous[previous.length - 1 - end] === raw[raw.length - 1 - end]) end++;
+    const inputType = event instanceof InputEvent ? event.inputType : '';
+    let inserted = raw.slice(start, raw.length - end);
+    if (inputType.startsWith('insert') && this.priceSelection) {
+      const [selectionStart, selectionEnd] = this.priceSelection;
+      const prefix = previous.slice(0, selectionStart);
+      const suffix = previous.slice(selectionEnd);
+      if (raw.startsWith(prefix) && raw.endsWith(suffix) && raw.length >= prefix.length + suffix.length) {
+        inserted = raw.slice(prefix.length, raw.length - suffix.length);
+      }
+    }
+    if (!/^\d*$/.test(inserted)) {
+      this.form.controls.price.setValue(previous);
+      input.value = previous;
+      const [selectionStart, selectionEnd] = this.priceSelection ?? [start, start];
+      input.setSelectionRange(selectionStart, selectionEnd);
+      this.priceSelection = null;
+      return;
+    }
+
+    let digits = raw.replaceAll('.', '');
+    let position = raw.slice(0, input.selectionStart ?? raw.length).replaceAll('.', '').length;
+    if (digits === previous.replaceAll('.', '') && raw.length < previous.length
+      && (!this.priceSelection || this.priceSelection[0] === this.priceSelection[1])) {
+      if (inputType === 'deleteContentBackward' && position > 0) {
+        digits = digits.slice(0, position - 1) + digits.slice(position);
+        position--;
+      } else if (inputType === 'deleteContentForward' && position < digits.length) {
+        digits = digits.slice(0, position) + digits.slice(position + 1);
+      }
+    }
+    const formatted = formatPrice(digits);
+    this.priceDisplay = formatted;
+    this.priceSelection = null;
+    this.form.controls.price.setValue(formatted);
+    input.value = formatted;
+    let cursor = 0;
+    for (let count = 0; cursor < formatted.length && count < position; cursor++) {
+      if (formatted[cursor] !== '.') count++;
+    }
+    input.setSelectionRange(cursor, cursor);
+  }
+
   protected submit(): void {
     if (this.submitting() || !this.canManage() || this.state() !== 'ready') return;
     this.form.markAllAsTouched();
     if (this.form.invalid) return;
     const values = this.form.getRawValue();
-    if (values.durationMinutes === null || values.price === null || values.bufferBeforeMinutes === null || values.bufferAfterMinutes === null) {
+    if (values.durationMinutes === null || values.bufferBeforeMinutes === null || values.bufferAfterMinutes === null) {
       this.error.set('Comprueba los datos del formulario antes de continuar.');
       return;
     }
@@ -114,7 +191,7 @@ export class ServiceFormPage {
       name: values.name.trim(),
       description: values.description.trim() || null,
       durationMinutes: values.durationMinutes,
-      price: values.price,
+      price: Number(values.price.replaceAll('.', '')),
       bufferBeforeMinutes: values.bufferBeforeMinutes,
       bufferAfterMinutes: values.bufferAfterMinutes,
     };
