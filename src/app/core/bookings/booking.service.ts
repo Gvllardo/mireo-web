@@ -1,7 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { expand, Observable, reduce, EMPTY, throwError } from 'rxjs';
+import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { allPages } from '../http/all-pages';
 
 export type BookingStatus = 'Pending' | 'Confirmed' | 'Rejected' | 'Cancelled' | 'Expired' | 'Completed' | 'NoShow';
 
@@ -37,13 +38,6 @@ export interface BookingChangeRequest {
 
 export type BookingAction = 'approve' | 'reject' | 'cancel' | 'complete' | 'no-show';
 
-interface Page<T> {
-  items: T[];
-  page: number;
-  pageSize: number;
-  totalCount: number;
-}
-
 export interface Professional {
   id: string;
   displayName: string;
@@ -56,11 +50,11 @@ export class BookingService {
 
   bookings(tenantId: string, status?: BookingStatus): Observable<Booking[]> {
     const url = `${this.base}/tenants/${encodeURIComponent(tenantId)}/bookings`;
-    return this.allPages<Booking>(url, status ? { status } : {});
+    return allPages<Booking>(this.http, url, status ? { status } : {});
   }
 
   professionals(tenantId: string): Observable<Professional[]> {
-    return this.allPages<Professional>(`${this.base}/tenants/${encodeURIComponent(tenantId)}/professionals`, {});
+    return allPages<Professional>(this.http, `${this.base}/tenants/${encodeURIComponent(tenantId)}/professionals`);
   }
 
   professionalTimeZone(tenantId: string, staffMemberId: string): Observable<{ timeZone: string }> {
@@ -79,7 +73,7 @@ export class BookingService {
   }
 
   changes(tenantId: string, bookingId: string): Observable<BookingChangeRequest[]> {
-    return this.allPages<BookingChangeRequest>(`${this.bookingUrl(tenantId, bookingId)}/change-requests`, {});
+    return allPages<BookingChangeRequest>(this.http, `${this.bookingUrl(tenantId, bookingId)}/change-requests`);
   }
 
   resolveChange(tenantId: string, bookingId: string, changeId: string, action: 'approve' | 'reject'):
@@ -93,19 +87,4 @@ export class BookingService {
     return `${this.base}/tenants/${encodeURIComponent(tenantId)}/bookings/${encodeURIComponent(bookingId)}`;
   }
 
-  private allPages<T>(url: string, filters: Record<string, string>): Observable<T[]> {
-    const getPage = (page: number) => this.http.get<Page<T>>(url, {
-      params: { ...filters, page, pageSize: 100 },
-    });
-    return getPage(1).pipe(
-      expand((result) =>
-        result.page * result.pageSize < result.totalCount
-          ? result.items.length > 0 && result.pageSize > 0
-            ? getPage(result.page + 1)
-            : throwError(() => new Error('La API devolvió una página incompleta.'))
-          : EMPTY,
-      ),
-      reduce((items, result) => [...items, ...result.items], [] as T[]),
-    );
-  }
 }

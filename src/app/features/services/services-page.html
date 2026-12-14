@@ -1,0 +1,59 @@
+<section class="services" aria-labelledby="services-title">
+  <header class="heading">
+    <div>
+      <p class="eyebrow">TU NEGOCIO, A TU MANERA</p>
+      <h1 id="services-title" class="motion-title">Servicios</h1>
+      <p>Organiza lo que ofreces y prepara cada encuentro con calma.</p>
+    </div>
+    @if (canManage()) {
+      <a class="button" [routerLink]="['/app', tenantId(), 'services', 'new']">Nuevo servicio <span aria-hidden="true">→</span></a>
+    }
+  </header>
+
+  @if (!canManage()) {
+    <p class="notice" role="alert">Solo propietarios y administradores pueden gestionar los servicios de este negocio.</p>
+  } @else {
+    @if (success()) { <p class="notice success" role="status">{{ success() }}</p> }
+    @if (actionError()) { <p class="notice error" role="alert">{{ actionError() }}</p> }
+    <div class="catalog">
+      <div class="catalog-heading">
+        <div><p class="eyebrow">LO QUE OFRECES</p><h2>Tu catálogo</h2></div>
+        <label class="search" for="service-search">Buscar por nombre
+          <input id="service-search" type="search" placeholder="Buscar servicio" [value]="search()" (input)="updateSearch($event)" />
+        </label>
+      </div>
+      @if (state() === 'loading') {
+        <p role="status">Cargando servicios…</p><app-skeleton variant="list" />
+      } @else if (state() === 'error') {
+        <div class="empty" role="alert"><h3>No pudimos cargar los servicios</h3><p>{{ error() }}</p><button class="secondary" type="button" (click)="load()">Intentar de nuevo</button></div>
+      } @else if (services().length === 0) {
+        <div class="empty"><span class="empty-mark" aria-hidden="true">✳</span><h3>Tu catálogo comienza aquí</h3><p>Agrega tu primer servicio para organizar lo que ofreces.</p><a class="button" [routerLink]="['/app', tenantId(), 'services', 'new']">Crear servicio</a></div>
+      } @else if (filtered().length === 0) {
+        <div class="empty"><h3>No encontramos servicios</h3><p>Prueba con otro nombre.</p></div>
+      } @else {
+        <div class="cards">
+          @for (service of filtered(); track service.id) {
+            <article class="service-card" [class.inactive]="!service.isActive">
+              <div class="card-top"><h3>{{ service.name }}</h3><span class="status" [class.active]="service.isActive">{{ service.isActive ? 'Activo' : 'Inactivo' }}</span></div>
+              <p class="description">{{ service.description || 'Sin descripción' }}</p>
+              <dl><div><dt>Duración</dt><dd>{{ service.durationMinutes }} min</dd></div><div><dt>Precio</dt><dd>{{ formatPrice(service) }}</dd></div></dl>
+              <div class="actions">
+                <a class="text-button" [routerLink]="['/app', tenantId(), 'services', service.id, 'edit']" [attr.aria-label]="'Editar ' + service.name">Editar</a>
+                <button class="text-button" type="button" [disabled]="!!saving()" (click)="confirming.set(confirming() === service.id ? null : service.id)" [attr.aria-expanded]="confirming() === service.id" [attr.aria-controls]="confirming() === service.id ? 'confirmation-' + service.id : null" [attr.aria-label]="(service.isActive ? 'Desactivar ' : 'Activar ') + service.name">{{ service.isActive ? 'Desactivar' : 'Activar' }}</button>
+              </div>
+              @if (confirming() === service.id) {
+                <div class="confirmation" [id]="'confirmation-' + service.id">
+                  <p>{{ service.isActive ? '¿Desactivar este servicio? Ya no estará disponible para nuevas reservas.' : '¿Activar este servicio?' }}</p>
+                  <div class="actions">
+                    <button class="secondary" type="button" [disabled]="!!saving()" (click)="setActive(service)"><app-loading-label [loading]="saving() === service.id" label="Confirmar" pendingLabel="Guardando…" /></button>
+                    <button class="text-button" type="button" [disabled]="!!saving()" (click)="confirming.set(null)">Volver</button>
+                  </div>
+                </div>
+              }
+            </article>
+          }
+        </div>
+      }
+    </div>
+  }
+</section>

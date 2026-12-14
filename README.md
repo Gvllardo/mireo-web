@@ -10,6 +10,19 @@ guía la selección de categoría, los datos iniciales y la confirmación antes 
 crear el negocio mediante la API. `/app/:tenantId/dashboard` presenta el resumen
 del negocio y `/app/:tenantId/bookings` su agenda y reservas reales.
 
+### Gestión de servicios
+
+Owner y Administrator pueden consultar `/app/:tenantId/services`, crear y
+editar servicios y activar o desactivar su disponibilidad sin borrar historial.
+El catálogo utiliza `GET /tenants/{id}/services` y recorre todas las páginas
+para buscar por nombre localmente; para catálogos grandes esto puede ser costoso
+y los cambios concurrentes pueden afectar la paginación. La edición consulta
+`GET /tenants/{id}/services/{serviceId}`. Las mutaciones usan `POST` y `PUT`
+en esas rutas y `PATCH /tenants/{id}/services/{serviceId}/status`. La API crea
+servicios en CLP y controla los permisos y el contexto del negocio. Un fallo de
+red durante una mutación puede dejar el resultado incierto: conviene revisar el
+catálogo antes de repetirla.
+
 ### Página pública y reservas
 
 `/:slug` y `/reservar/:slug` consultan `GET /public/tenants/{slug}` para mostrar

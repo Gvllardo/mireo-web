@@ -89,11 +89,20 @@ export const routes: Routes = [
       {
         path: 'services',
         title: 'Servicios · Mireo',
-        loadComponent: placeholder,
-        data: {
-          title: 'Servicios',
-          description: 'La gestión de servicios estará disponible próximamente.',
-        },
+        loadComponent: () =>
+          import('./features/services/services-page').then((module) => module.ServicesPage),
+      },
+      {
+        path: 'services/new',
+        title: 'Nuevo servicio · Mireo',
+        loadComponent: () =>
+          import('./features/services/service-form-page').then((module) => module.ServiceFormPage),
+      },
+      {
+        path: 'services/:serviceId/edit',
+        title: 'Editar servicio · Mireo',
+        loadComponent: () =>
+          import('./features/services/service-form-page').then((module) => module.ServiceFormPage),
       },
       {
         path: 'professionals',

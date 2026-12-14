@@ -1,0 +1,44 @@
+<section class="services form-page" aria-labelledby="form-title">
+  <a class="back-link" [routerLink]="['/app', tenantId(), 'services']">← Volver a servicios</a>
+  <header class="heading">
+    <div><p class="eyebrow">TU CATÁLOGO</p><h1 id="form-title">{{ serviceId() ? 'Editar servicio' : 'Nuevo servicio' }}</h1><p>Los detalles que hacen espacio para cada cita.</p></div>
+  </header>
+  @if (!canManage()) {
+    <p class="notice" role="alert">Solo propietarios y administradores pueden gestionar los servicios de este negocio.</p>
+  } @else if (state() === 'loading') {
+    <div class="catalog"><p role="status">Cargando servicio…</p><app-skeleton variant="list" /></div>
+  } @else if (state() === 'error') {
+    <div class="catalog" role="alert"><p>No pudimos cargar el servicio. {{ error() }}</p><button class="secondary" type="button" (click)="load()">Intentar de nuevo</button></div>
+  } @else {
+    <form class="catalog service-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+      <fieldset [disabled]="submitting()">
+        <div><p class="eyebrow">LO ESENCIAL</p><h2>Cuéntanos sobre el servicio</h2><p class="form-intro">Puedes actualizar estos datos cuando lo necesites.</p></div>
+        <div class="field">
+          <label for="service-name">Nombre</label>
+          <input id="service-name" formControlName="name" maxlength="200" [attr.aria-invalid]="invalid('name')" [attr.aria-describedby]="invalid('name') ? 'name-error' : null" />
+          @if (invalid('name')) { <span class="field-error" id="name-error">Ingresa un nombre de hasta 200 caracteres.</span> }
+        </div>
+        <div class="field">
+          <label for="service-description">Descripción <span>(opcional)</span></label>
+          <textarea id="service-description" formControlName="description" maxlength="2000" [attr.aria-invalid]="invalid('description')" [attr.aria-describedby]="invalid('description') ? 'description-error' : null"></textarea>
+          @if (invalid('description')) { <span class="field-error" id="description-error">La descripción admite hasta 2000 caracteres.</span> }
+        </div>
+        <div class="form-grid">
+          <div class="field"><label for="service-duration">Duración <span>· minutos</span></label><input id="service-duration" type="number" formControlName="durationMinutes" min="1" max="2147483647" step="1" [attr.aria-invalid]="invalid('durationMinutes')" [attr.aria-describedby]="invalid('durationMinutes') ? 'duration-error' : null" />
+            @if (invalid('durationMinutes')) { <span class="field-error" id="duration-error">Ingresa minutos enteros entre 1 y 2147483647.</span> }</div>
+          <div class="field"><label for="service-price">Precio <span>· {{ currency() }}</span></label><input id="service-price" type="number" formControlName="price" min="0" max="9999999999.99" step="0.01" [attr.aria-invalid]="invalid('price')" [attr.aria-describedby]="invalid('price') ? 'price-error' : null" />
+            @if (invalid('price')) { <span class="field-error" id="price-error">Ingresa un precio entre 0 y 9999999999,99, con hasta dos decimales.</span> }</div>
+        </div>
+        <div class="form-section"><h2>Tiempo de preparación</h2><p>Reserva unos minutos antes o después de cada cita, si lo necesitas.</p></div>
+        <div class="form-grid">
+          <div class="field"><label for="buffer-before">Antes <span>· minutos</span></label><input id="buffer-before" type="number" formControlName="bufferBeforeMinutes" min="0" max="2147483647" step="1" [attr.aria-invalid]="invalid('bufferBeforeMinutes')" [attr.aria-describedby]="invalid('bufferBeforeMinutes') ? 'before-error' : null" />
+            @if (invalid('bufferBeforeMinutes')) { <span class="field-error" id="before-error">Ingresa minutos enteros entre 0 y 2147483647.</span> }</div>
+          <div class="field"><label for="buffer-after">Después <span>· minutos</span></label><input id="buffer-after" type="number" formControlName="bufferAfterMinutes" min="0" max="2147483647" step="1" [attr.aria-invalid]="invalid('bufferAfterMinutes')" [attr.aria-describedby]="invalid('bufferAfterMinutes') ? 'after-error' : null" />
+            @if (invalid('bufferAfterMinutes')) { <span class="field-error" id="after-error">Ingresa minutos enteros entre 0 y 2147483647.</span> }</div>
+        </div>
+      </fieldset>
+      @if (error()) { <p class="notice error" role="alert">{{ error() }}</p> }
+      <div class="form-actions"><a class="text-button" [routerLink]="['/app', tenantId(), 'services']">Cancelar</a><button class="button" type="submit" [disabled]="submitting()"><app-loading-label [loading]="submitting()" [label]="serviceId() ? 'Guardar cambios' : 'Crear servicio'" pendingLabel="Guardando…" /></button></div>
+    </form>
+  }
+</section>
