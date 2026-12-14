@@ -1,6 +1,6 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
-import { catchError, map, of } from 'rxjs';
+import { catchError, map, of, switchMap } from 'rxjs';
 import { ApiError } from '../http/api-error';
 import { BusinessService } from '../businesses/business.service';
 import { AuthService } from './auth.service';
@@ -14,23 +14,24 @@ export const tenantAccessGuard: CanActivateFn = (route, state) => {
 
   if (!tenantId) return router.parseUrl('/negocios');
 
-  const membership = auth
-    .memberships()
-    .find((item) => item.tenantId.toLowerCase() === tenantId.toLowerCase());
-  if (!membership) return router.parseUrl('/negocios');
-  if (auth.activeTenantId()?.toLowerCase() === tenantId.toLowerCase()) return true;
+  return auth.initialize().pipe(
+    switchMap((session) => {
+      if (session !== 'authenticated') return of(true);
+      const membership = auth.memberships().find(
+        (item) => item.tenantId.toLowerCase() === tenantId.toLowerCase(),
+      );
+      if (!membership) return of(router.parseUrl('/negocios'));
+      if (auth.activeTenantId()?.toLowerCase() === tenantId.toLowerCase()) return of(true);
 
-  return businesses.select(tenantId).pipe(
-    map(() => true),
-    catchError((error: unknown) => {
-      if (error instanceof ApiError && error.kind === 'forbidden') {
-        return of(router.parseUrl('/negocios'));
-      }
+      return businesses.select(tenantId).pipe(
+        map(() => true),
+        catchError((error: unknown) => {
+          if (error instanceof ApiError && error.kind === 'forbidden') {
+            return of(router.parseUrl('/negocios'));
+          }
 
-      const returnTo = safeReturnTo(state.url) ?? '/negocios';
-      return of(
-        router.createUrlTree(['/auth/unavailable'], {
-          queryParams: { returnTo },
+          const returnTo = safeReturnTo(state.url) ?? '/negocios';
+          return of(router.createUrlTree(['/auth/unavailable'], { queryParams: { returnTo } }));
         }),
       );
     }),

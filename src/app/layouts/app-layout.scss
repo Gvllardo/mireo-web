@@ -26,6 +26,33 @@
 .workspace-link span {
   margin-left: var(--space-1);
 }
+.workspace-business {
+  margin-left: auto;
+  color: var(--color-text-secondary);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.workspace-nav {
+  display: flex;
+  gap: var(--space-6);
+  overflow-x: auto;
+  padding: 0 clamp(1.5rem, 5vw, 4.5rem);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+.workspace-nav a, .workspace-nav > span {
+  flex: 0 0 auto;
+  padding: 1rem 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  text-decoration: none;
+}
+.workspace-nav a.active {
+  border-bottom: 2px solid var(--color-brand-dark);
+  color: var(--color-brand-dark);
+  font-weight: 700;
+}
+.workspace-nav small { display: block; font-size: .68rem; }
 .workspace-main {
   display: flex;
   flex: 1;
@@ -33,6 +60,10 @@
   width: min(100% - 3rem, 68rem);
   margin: 0 auto;
   padding: var(--space-12) 0;
+}
+.workspace:has(.workspace-nav) .workspace-main {
+  align-items: flex-start;
+  width: min(100% - 3rem, 78rem);
 }
 .workspace-footer {
   padding: var(--space-6) clamp(1.5rem, 5vw, 4.5rem);

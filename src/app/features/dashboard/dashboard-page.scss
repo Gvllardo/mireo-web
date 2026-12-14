@@ -1,0 +1,46 @@
+:host { display: block; width: 100%; }
+.dashboard { display: grid; gap: 2.5rem; }
+.dashboard-header, .section-heading, .request-top { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; }
+.dashboard-header { align-items: center; }
+.eyebrow { margin: 0 0 .6rem; color: var(--color-brand-dark); font-size: .7rem; font-weight: 750; letter-spacing: .12em; }
+h1, h2, h3, p { margin: 0; }
+h1, h2 { font-family: Georgia, serif; font-weight: 500; letter-spacing: -.025em; }
+h1 { font-size: clamp(2.1rem, 4vw, 3.2rem); overflow-wrap: anywhere; }
+h2 { font-size: 1.65rem; }
+h3 { font-size: .95rem; }
+.date { margin-top: .6rem; color: var(--color-text-secondary); text-transform: capitalize; }
+.header-link, .text-button { color: var(--color-brand-dark); font-weight: 700; font-size: .875rem; }
+.header-link { white-space: nowrap; text-decoration: none; }
+.text-button { border: 0; padding: .3rem 0; background: transparent; cursor: pointer; text-align: left; }
+.text-button:disabled { opacity: .5; cursor: not-allowed; }
+.notice { padding: 1rem 1.25rem; border: 1px solid var(--color-brand-border); border-radius: var(--radius-md); background: var(--color-brand-soft); color: var(--color-text-secondary); line-height: 1.5; }
+.section-heading { margin-bottom: 1.25rem; }
+.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
+.metric, .panel { border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
+.metric { min-height: 9.5rem; padding: 1.35rem; }
+.metric h3 { color: var(--color-text-secondary); font-size: .85rem; font-weight: 600; }
+.metric strong { display: block; margin-top: .7rem; font-family: Georgia, serif; font-size: 2.35rem; font-weight: 500; line-height: 1; }
+.metric strong.metric-time { font-size: 2rem; }
+.metric p, .metric-loading { display: block; margin-top: .7rem; color: var(--color-text-muted); font-size: .82rem; }
+.dashboard-columns { display: grid; grid-template-columns: 1.15fr 1fr; gap: 1.25rem; align-items: start; }
+.panel { padding: 1.6rem; min-width: 0; }
+.panel > p { color: var(--color-text-secondary); }
+.booking, .request { border-top: 1px solid var(--color-border); padding: 1.15rem 0; }
+.booking { display: grid; grid-template-columns: 4rem minmax(0, 1fr) auto; gap: .8rem; align-items: start; }
+.booking-time { color: var(--color-brand-dark); font-weight: 750; }
+.booking p, .request p { margin-top: .4rem; color: var(--color-text-secondary); font-size: .875rem; line-height: 1.5; overflow-wrap: anywhere; }
+.status { display: inline-block; padding: .3rem .55rem; border-radius: 2rem; background: var(--color-background); color: var(--color-text-secondary); font-size: .72rem; font-weight: 700; white-space: nowrap; }
+.status--pending { background: #fff3dc; color: #775000; }
+.status--confirmed { background: #e7f3eb; color: #225d3e; }
+.empty { padding: 2rem 0; color: var(--color-text-secondary); text-align: center; }
+.empty-mark { display: inline-grid; place-items: center; width: 3rem; height: 3rem; margin-bottom: 1rem; border-radius: 50%; color: var(--color-brand-dark); background: var(--color-brand-soft); font-size: 1.4rem; }
+.empty h3 { color: var(--color-text); }
+.empty p { margin-top: .5rem; line-height: 1.5; }
+.request-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-top: .8rem; }
+.button-small { min-height: 2.2rem; padding: .45rem .9rem; font-size: .8rem; }
+.feedback { margin-bottom: 1rem; color: var(--color-success) !important; }
+.feedback--error { color: var(--color-error) !important; }
+.coming { border-top: 1px solid var(--color-border); padding-top: 1.5rem; }
+.coming p:last-child { margin-top: .6rem; color: var(--color-text-secondary); line-height: 1.5; }
+@media (max-width: 850px) { .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } .dashboard-columns { grid-template-columns: 1fr; } }
+@media (max-width: 520px) { .dashboard-header { align-items: flex-start; flex-direction: column; } .metric { padding: 1rem; } .panel { padding: 1.2rem; } .booking { grid-template-columns: 3.3rem minmax(0, 1fr); } .booking .status { grid-column: 2; justify-self: start; } }

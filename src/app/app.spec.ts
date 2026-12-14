@@ -61,7 +61,7 @@ describe('App', () => {
       ['/auth/confirm-email', 'Confirmar correo'],
       ['/invitations/accept', 'Aceptar invitación'],
       ['/negocios', 'Tus negocios'],
-      ['/app/tenant-id/dashboard', 'Inicio'],
+      ['/app/tenant-id/dashboard', 'Mi negocio'],
       ['/app/tenant-id/services', 'Servicios'],
       ['/app/tenant-id/professionals', 'Profesionales'],
       ['/app/tenant-id/availability', 'Disponibilidad'],
@@ -76,6 +76,14 @@ describe('App', () => {
       await harness.navigateByUrl(path);
       if (path === '/negocios') {
         requests.expectOne(`${environment.apiBaseUrl}/tenants`).flush([]);
+      }
+      if (path === '/app/tenant-id/dashboard') {
+        requests.expectOne(`${environment.apiBaseUrl}/tenants/tenant-id/configuration`)
+          .flush({ settings: { timeZone: 'UTC' } });
+        for (const request of requests.match((req) => req.url.includes('/tenants/tenant-id/') && req.method === 'GET')) {
+          request.flush({ items: [], page: 1, pageSize: 100, totalCount: 0 });
+        }
+        harness.detectChanges();
       }
       expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toContain(title);
     }

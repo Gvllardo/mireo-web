@@ -7,8 +7,23 @@ This project was generated using [Angular CLI](https://github.com/angular/angula
 El registro, la confirmación de correo y la sesión usan los endpoints reales de
 identidad. `/negocios` consulta los negocios de la cuenta y `/negocios/crear`
 guía la selección de categoría, los datos iniciales y la confirmación antes de
-crear el negocio mediante la API. Las páginas bajo `/app/:tenantId/...` siguen
-siendo provisionales; la fase no implementa el dashboard funcional.
+crear el negocio mediante la API. `/app/:tenantId/dashboard` presenta la agenda
+y solicitudes reales del negocio activo; las demás páginas siguen provisionales.
+
+El dashboard consulta `GET /tenants/{id}/configuration`, `/professionals` y
+`/bookings` (también con `status=Pending`), y recorre todas las páginas. Los
+propietarios y administradores pueden aprobar o rechazar reservas pendientes
+con `POST /tenants/{id}/bookings/{bookingId}/approve` o `/reject`. La API
+revalida el rol y el estado. Profesionales solo ven sus reservas asignadas y no
+disponen de los endpoints de configuración ni del directorio de profesionales:
+se muestra la fecha de las solicitudes en UTC y se omiten las métricas diarias.
+No hay filtro de fecha ni resumen agregado de reservas en la API; recuperar
+todo el historial puede resultar costoso y la paginación no garantiza una
+instantánea consistente si los datos cambian durante la consulta. Tampoco hay
+un listado global de solicitudes de cambio: esta pantalla muestra solicitudes
+de reserva pendientes, no cambios pendientes. Es recomendable incorporar
+consultas agregadas y filtradas por rango de fechas, y acceso seguro a la zona
+horaria para profesionales, antes de escalar el volumen.
 
 - `src/app/core/http`: credenciales y clasificación de errores para la API configurada.
 - `src/app/core/auth`: sesión, guards y captura del enlace de confirmación.

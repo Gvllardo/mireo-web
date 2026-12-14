@@ -38,6 +38,10 @@ export class BusinessService {
     return this.http.post<CreatedBusiness>(this.base, request);
   }
 
+  configuration(tenantId: string): Observable<CreatedBusiness> {
+    return this.http.get<CreatedBusiness>(`${this.base}/${encodeURIComponent(tenantId)}/configuration`);
+  }
+
   select(tenantId: string): Observable<void> {
     return this.http.post<void>(`${this.base}/${encodeURIComponent(tenantId)}/select`, {}).pipe(
       switchMap(() => this.auth.syncSession()),

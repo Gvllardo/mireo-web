@@ -86,11 +86,8 @@ export const routes: Routes = [
       {
         path: 'dashboard',
         title: 'Inicio · Mireo',
-        loadComponent: placeholder,
-        data: {
-          title: 'Inicio',
-          description: 'Este espacio estará disponible cuando conectemos tu negocio.',
-        },
+        loadComponent: () =>
+          import('./features/dashboard/dashboard-page').then((module) => module.DashboardPage),
       },
       {
         path: 'services',

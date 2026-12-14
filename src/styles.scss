@@ -27,6 +27,9 @@ body {
 body:has(app-home-page) {
   min-width: 0;
 }
+body:has(app-app-layout) {
+  min-width: 0;
+}
 button,
 input,
 select,

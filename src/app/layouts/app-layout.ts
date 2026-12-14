@@ -1,5 +1,5 @@
-import { Component, inject, signal } from '@angular/core';
-import { Router, RouterLink, RouterOutlet } from '@angular/router';
+import { Component, computed, inject, signal } from '@angular/core';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { finalize } from 'rxjs';
 import { AuthService } from '../core/auth/auth.service';
 import { authErrorMessage } from '../features/auth/auth-errors';
@@ -8,11 +8,14 @@ import { LoadingLabel } from '../shared/loading/loading-label';
 
 @Component({
   selector: 'app-app-layout',
-  imports: [Brand, RouterLink, RouterOutlet, LoadingLabel],
+  imports: [Brand, RouterLink, RouterLinkActive, RouterOutlet, LoadingLabel],
   template: `
     <div class="workspace">
       <header class="workspace-header">
         <app-brand />
+        @if (business()) {
+          <span class="workspace-business">{{ business()?.tenantName }}</span>
+        }
         <a class="workspace-link" routerLink="/negocios"
           >Tus negocios <span aria-hidden="true">↗</span></a
         >
@@ -20,6 +23,16 @@ import { LoadingLabel } from '../shared/loading/loading-label';
           <app-loading-label [loading]="loggingOut()" label="Cerrar sesión" pendingLabel="Cerrando…" />
         </button>
       </header>
+      @if (business() && isWorkspace()) {
+        <nav class="workspace-nav" aria-label="Espacio de trabajo">
+          <a [routerLink]="['/app', business()?.tenantId, 'dashboard']" routerLinkActive="active" ariaCurrentWhenActive="page">Inicio</a>
+          <span>Reservas <small>Próximamente</small></span>
+          <span>Calendario <small>Próximamente</small></span>
+          <span>Servicios <small>Próximamente</small></span>
+          <span>Profesionales <small>Próximamente</small></span>
+          <span>Configuración <small>Próximamente</small></span>
+        </nav>
+      }
       @if (error()) {
         <p role="alert">{{ error() }}</p>
       }
@@ -32,6 +45,14 @@ import { LoadingLabel } from '../shared/loading/loading-label';
 export class AppLayout {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  protected readonly business = computed(() =>
+    this.auth.memberships().find((item) =>
+      item.tenantId.toLowerCase() === this.auth.activeTenantId()?.toLowerCase(),
+    ),
+  );
+  protected isWorkspace(): boolean {
+    return this.router.url.startsWith('/app/');
+  }
   protected readonly loggingOut = signal(false);
   protected readonly error = signal('');
 

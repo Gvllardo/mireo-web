@@ -51,13 +51,23 @@ describe('Business selection and onboarding', () => {
         provideHttpClientTesting(),
       ],
     });
+
     requests = TestBed.inject(HttpTestingController);
     const initialized = firstValueFrom(TestBed.inject(AuthService).initialize());
     requests.expectOne(`${api}/auth/me`).flush(currentUser([business]));
     await initialized;
   });
 
-  afterEach(() => requests.verify());
+  afterEach(() => {
+    for (const request of requests.match((req) =>
+      req.method === 'GET' && /\/tenants\/[^/]+\/(configuration|professionals|bookings)$/.test(req.url),
+    )) {
+      request.flush(request.request.url.endsWith('/configuration')
+        ? { settings: { timeZone: 'UTC' } }
+        : { items: [], page: 1, pageSize: 100, totalCount: 0 });
+    }
+    requests.verify();
+  });
 
   it('shows the empty state when the user has no businesses', async () => {
     const harness = await RouterTestingHarness.create();
@@ -298,5 +308,28 @@ describe('Business selection and onboarding', () => {
     requests.expectOne(`${api}/auth/me`).flush(currentUser([business], business.tenantId));
     await navigation;
     expect(TestBed.inject(Router).url).toBe(`/app/${business.tenantId}/dashboard`);
+  });
+});
+
+describe('Direct workspace startup', () => {
+  it('waits for session recovery before checking the tenant membership', async () => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
+    });
+    const requests = TestBed.inject(HttpTestingController);
+    const harness = await RouterTestingHarness.create();
+    const navigation = harness.navigateByUrl(`/app/${business.tenantId}/dashboard`);
+    await tick();
+    requests.expectOne(`${api}/auth/me`).flush(currentUser([business], business.tenantId));
+    await navigation;
+    expect(TestBed.inject(Router).url).toBe(`/app/${business.tenantId}/dashboard`);
+    requests.expectOne(`${api}/tenants/${business.tenantId}/configuration`)
+      .flush({ settings: { timeZone: 'UTC' } });
+    for (const request of requests.match((req) =>
+      req.url.includes(`/tenants/${business.tenantId}/`) && req.method === 'GET',
+    )) {
+      request.flush({ items: [], page: 1, pageSize: 100, totalCount: 0 });
+    }
+    requests.verify();
   });
 });
