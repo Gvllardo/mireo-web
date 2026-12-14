@@ -26,9 +26,12 @@ h3 { font-size: .95rem; }
 .panel { padding: 1.6rem; min-width: 0; }
 .panel > p { color: var(--color-text-secondary); }
 .booking, .request { border-top: 1px solid var(--color-border); padding: 1.15rem 0; }
-.booking { display: grid; grid-template-columns: 4rem minmax(0, 1fr) auto; gap: .8rem; align-items: start; }
+.booking { display: grid; grid-template-columns: 4rem minmax(0, 1fr) auto; gap: .8rem; align-items: start; width: 100%; border-right: 0; border-bottom: 0; border-left: 0; color: inherit; background: transparent; text-align: left; cursor: pointer; }
+.booking-info, .request-detail { display: grid; gap: .4rem; }
+.booking-info span, .request-detail > span:not(.request-top) { color: var(--color-text-secondary); font-size: .875rem; line-height: 1.5; overflow-wrap: anywhere; }
+.request-detail { width: 100%; padding: 0; border: 0; color: inherit; background: transparent; text-align: left; cursor: pointer; }
 .booking-time { color: var(--color-brand-dark); font-weight: 750; }
-.booking p, .request p { margin-top: .4rem; color: var(--color-text-secondary); font-size: .875rem; line-height: 1.5; overflow-wrap: anywhere; }
+.request p { margin-top: .4rem; color: var(--color-text-secondary); font-size: .875rem; line-height: 1.5; overflow-wrap: anywhere; }
 .status { display: inline-block; padding: .3rem .55rem; border-radius: 2rem; background: var(--color-background); color: var(--color-text-secondary); font-size: .72rem; font-weight: 700; white-space: nowrap; }
 .status--pending { background: #fff3dc; color: #775000; }
 .status--confirmed { background: #e7f3eb; color: #225d3e; }
@@ -38,8 +41,6 @@ h3 { font-size: .95rem; }
 .empty p { margin-top: .5rem; line-height: 1.5; }
 .request-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-top: .8rem; }
 .button-small { min-height: 2.2rem; padding: .45rem .9rem; font-size: .8rem; }
-.feedback { margin-bottom: 1rem; color: var(--color-success) !important; }
-.feedback--error { color: var(--color-error) !important; }
 .coming { border-top: 1px solid var(--color-border); padding-top: 1.5rem; }
 .coming p:last-child { margin-top: .6rem; color: var(--color-text-secondary); line-height: 1.5; }
 @media (max-width: 850px) { .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } .dashboard-columns { grid-template-columns: 1fr; } }

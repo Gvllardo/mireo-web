@@ -1,0 +1,63 @@
+<div class="backdrop" [class.closing]="closing()" (click)="close()">
+  <aside #dialog class="detail" role="dialog" aria-modal="true" aria-labelledby="detail-title"
+    tabindex="-1" (click)="$event.stopPropagation()" (keydown)="keydown($event)">
+    @let item = booking();
+    <div class="detail-heading"><div><p class="eyebrow">DETALLE DE LA RESERVA</p><h2 id="detail-title">{{ item.customerName }}</h2></div><button class="close" type="button" [disabled]="saving()" (click)="close()" aria-label="Cerrar detalle">✕</button></div>
+    <span class="status" [class]="'status status--' + item.status">{{ statusLabel(item.status) }}</span>
+    <dl>
+      @if (item.customerEmail || item.customerPhone) { <div><dt>Contacto</dt><dd>{{ item.customerEmail }} @if (item.customerEmail && item.customerPhone) { · } {{ item.customerPhone }}</dd></div> }
+      <div><dt>Servicio</dt><dd>{{ item.serviceName }}</dd></div>
+      <div><dt>Profesional</dt><dd>{{ name(item.staffMemberId) }}</dd></div>
+      <div><dt>Fecha y horario</dt><dd>{{ format(item.startAt, true) }} – {{ format(item.endAt) }} ({{ zone() }})</dd></div>
+      <div><dt>Duración</dt><dd>{{ item.durationMinutesAtBooking }} min</dd></div>
+      <div><dt>Precio</dt><dd>{{ formatPrice(item.priceAtBooking, item.currencyAtBooking) }}</dd></div>
+      @if (item.customerNotes) { <div><dt>Notas del cliente</dt><dd>{{ item.customerNotes }}</dd></div> }
+      @if (item.cancellationReasonText) { <div><dt>Motivo de cancelación</dt><dd>{{ item.cancellationReasonText }}</dd></div> }
+    </dl>
+    @if (actionError()) { <p class="error" role="alert">{{ actionError() }}</p> }
+    <div class="actions">
+      @if (canAct('approve')) { <button class="button" type="button" [disabled]="saving()" (click)="prepare({kind: 'booking', action: 'approve'})">Aprobar</button> }
+      @if (canAct('reject')) { <button class="secondary" type="button" [disabled]="saving()" (click)="prepare({kind: 'booking', action: 'reject'})">Rechazar</button> }
+      @if (canAct('cancel')) { <button class="secondary" type="button" [disabled]="saving()" (click)="prepare({kind: 'booking', action: 'cancel'})">Cancelar reserva</button> }
+      @if (canAct('complete')) { <button class="button" type="button" [disabled]="saving()" (click)="prepare({kind: 'booking', action: 'complete'})">Completar</button> }
+      @if (canAct('no-show')) { <button class="secondary" type="button" [disabled]="saving()" (click)="prepare({kind: 'booking', action: 'no-show'})">No asistió</button> }
+    </div>
+    <section class="changes" aria-labelledby="changes-title">
+      <h3 id="changes-title">Solicitudes de cambio</h3>
+      @if (changesState() === 'loading') { <p role="status">Cargando solicitudes…</p> }
+      @else if (changesState() === 'error') { <p role="alert">No pudimos cargar las solicitudes. <button class="link" type="button" (click)="loadChanges()">Reintentar</button></p> }
+      @else if (changes().length === 0) { <p>No hay solicitudes de cambio.</p> }
+      @else {
+        @for (change of changes(); track change.id) {
+          <article class="change">
+            <strong>{{ change.requestedByType === 'Customer' ? 'Solicitud del cliente' : 'Propuesta del negocio' }}</strong>
+            <p>Estado: {{ changeStatusLabel(change.status) }} · Vence: {{ format(change.expiresAt, true) }}</p>
+            @if (change.requestedStartAt) { <p>Nuevo horario: {{ format(change.requestedStartAt, true) }} @if (change.requestedEndAt) { – {{ format(change.requestedEndAt) }} }</p> }
+            @if (change.requestedCustomerName) { <p>Nombre: {{ change.requestedCustomerName }}</p> }
+            @if (change.requestedCustomerEmail) { <p>Correo: {{ change.requestedCustomerEmail }}</p> }
+            @if (change.requestedCustomerPhone !== null) { <p>Teléfono: {{ change.requestedCustomerPhone || 'Eliminar teléfono' }}</p> }
+            @if (change.reason) { <p>Motivo: {{ change.reason }}</p> }
+            @if (canManage() && change.status === 'Pending' && change.requestedByType === 'Customer') {
+              <div class="actions">
+                <button class="secondary" type="button" [disabled]="saving()" (click)="prepare({kind: 'change', action: 'approve', changeId: change.id})">Aprobar cambio</button>
+                <button class="secondary" type="button" [disabled]="saving()" (click)="prepare({kind: 'change', action: 'reject', changeId: change.id})">Rechazar cambio</button>
+              </div>
+            }
+          </article>
+        }
+      }
+    </section>
+    @if (resolution(); as choice) {
+      <section class="confirmation" aria-label="Confirmar acción">
+        <h3 tabindex="-1">Confirmar: {{ actionLabel(choice) }}</h3>
+        @if (choice.kind === 'booking' && (choice.action === 'cancel' || choice.action === 'reject')) {
+          <label>Motivo {{ choice.action === 'cancel' ? '(obligatorio)' : '(opcional)' }}
+            <textarea maxlength="500" [value]="reason()" (input)="reason.set($any($event.target).value)"></textarea>
+          </label>
+        }
+        <div class="actions"><button class="button" type="button" [disabled]="saving()" (click)="submit()">{{ saving() ? 'Guardando…' : 'Confirmar' }}</button><button class="secondary" type="button" [disabled]="saving()" (click)="resolution.set(null)">Volver</button></div>
+        @if (saving()) { <p role="status">Guardando…</p> }
+      </section>
+    }
+  </aside>
+</div>

@@ -9,11 +9,12 @@ import { ApiError } from '../../core/http/api-error';
 import { LoadingLabel } from '../../shared/loading/loading-label';
 import { Skeleton } from '../../shared/loading/skeleton';
 import { NotificationService } from '../../core/notifications/notification.service';
+import { BookingDetail } from '../../shared/booking-detail/booking-detail';
 
 type LoadState = 'loading' | 'ready' | 'error';
 
 @Component({
-  imports: [RouterLink, Skeleton, LoadingLabel],
+  imports: [RouterLink, Skeleton, LoadingLabel, BookingDetail],
   templateUrl: './dashboard-page.html',
   styleUrl: './dashboard-page.scss',
 })
@@ -43,6 +44,7 @@ export class DashboardPage {
   protected readonly bookings = signal<Booking[]>([]);
   protected readonly pending = signal<Booking[]>([]);
   protected readonly professionals = signal<Professional[]>([]);
+  protected readonly selected = signal<Booking | null>(null);
   protected readonly now = signal(new Date());
   protected readonly resolving = signal<string | null>(null);
   protected readonly confirmation = signal<string | null>(null);
@@ -81,6 +83,7 @@ export class DashboardPage {
       this.bookings.set([]);
       this.pending.set([]);
       this.professionals.set([]);
+      this.selected.set(null);
       this.confirmation.set(null);
       this.now.set(new Date());
       this.loadZone();
@@ -123,28 +126,59 @@ export class DashboardPage {
     });
   }
 
-  protected loadBookings(): void {
+  protected loadBookings(background = false): void {
     const zone = this.zone();
     if (!zone) return;
     this.bookingsReloaded.next();
-    this.bookingsState.set('loading');
+    if (!background) this.bookingsState.set('loading');
     this.service.bookings(this.tenantId(), undefined, this.dayKey(this.now(), zone)).pipe(
       takeUntil(this.bookingsReloaded), takeUntil(this.tenantChanged), takeUntilDestroyed(this.destroyRef),
     ).subscribe({
-      next: (bookings) => { this.bookings.set(bookings); this.bookingsState.set('ready'); },
+      next: (bookings) => {
+        this.bookings.set(bookings);
+        const selected = this.selected();
+        const updated = selected && bookings.find((item) => item.id === selected.id);
+        if (updated) this.selected.set(updated);
+        this.bookingsState.set('ready');
+      },
       error: () => this.bookingsState.set('error'),
     });
   }
 
-  protected loadPending(): void {
+  protected loadPending(background = false): void {
     this.pendingReloaded.next();
-    this.pendingState.set('loading');
+    if (!background) this.pendingState.set('loading');
     this.service.bookings(this.tenantId(), 'Pending').pipe(
       takeUntil(this.pendingReloaded), takeUntil(this.tenantChanged), takeUntilDestroyed(this.destroyRef),
     ).subscribe({
-      next: (bookings) => { this.pending.set(bookings); this.pendingState.set('ready'); },
+      next: (bookings) => {
+        this.pending.set(bookings);
+        const selected = this.selected();
+        const updated = selected && bookings.find((item) => item.id === selected.id);
+        if (updated) this.selected.set(updated);
+        this.pendingState.set('ready');
+      },
       error: () => this.pendingState.set('error'),
     });
+  }
+
+  protected refresh(booking: Booking | null): void {
+    if (booking) this.selected.set(booking);
+    else {
+      const selected = this.selected();
+      if (selected) {
+        this.service.booking(this.tenantId(), selected.id).pipe(
+          takeUntil(this.tenantChanged), takeUntilDestroyed(this.destroyRef),
+        ).subscribe({
+          next: (updated) => {
+            if (this.selected()?.id === updated.id) this.selected.set(updated);
+          },
+          error: () => this.notifications.show('error', 'No pudimos actualizar el detalle de la reserva.'),
+        });
+      }
+    }
+    this.loadBookings(true);
+    this.loadPending(true);
   }
 
   protected loadProfessionals(): void {

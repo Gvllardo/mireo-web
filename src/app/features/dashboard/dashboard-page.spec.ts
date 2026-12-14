@@ -17,7 +17,9 @@ const page = <T>(items: T[], totalCount = items.length, pageNumber = 1) =>
 const today = new Date().toISOString().slice(0, 10);
 const booking = (id: string, hour: string, status: 'Pending' | 'Confirmed') => ({
   id, customerName: `Cliente ${id}`, serviceName: 'Corte', staffMemberId: 'staff',
-  startAt: `${today}T${hour}:00:00Z`, status,
+  startAt: `${today}T${hour}:00:00Z`, endAt: `${today}T${hour}:30:00Z`, status,
+  customerEmail: 'cliente@example.com', customerPhone: '123', customerNotes: null,
+  cancellationReasonText: null, durationMinutesAtBooking: 30, priceAtBooking: 16000, currencyAtBooking: 'CLP',
 });
 
 describe('Dashboard', () => {
@@ -258,5 +260,114 @@ describe('Dashboard', () => {
     getBookings().flush(page([]));
     harness.detectChanges();
     expect(element.textContent).toContain('No hay reservas para hoy');
+  });
+
+  it('abre el mismo detalle desde la agenda y desde solicitudes pendientes', async () => {
+    const harness = await open();
+    managersContext();
+    const pending = booking('1', '12', 'Pending');
+    getBookings().flush(page([pending]));
+    getBookings('Pending').flush(page([pending]));
+    harness.detectChanges();
+    const element = harness.routeNativeElement as HTMLElement;
+    for (const selector of ['.booking', '.request-detail']) {
+      const opener = element.querySelector<HTMLButtonElement>(selector)!;
+      opener.focus();
+      opener.click();
+      harness.detectChanges();
+      requests.expectOne((req) => req.url === `${base}/bookings/1/change-requests`).flush(page([]));
+      harness.detectChanges();
+      const dialog = element.querySelector<HTMLElement>('[role=dialog]')!;
+      expect(dialog.textContent).toContain('cliente@example.com');
+      expect(dialog.textContent).toContain('123');
+      expect(dialog.textContent).toContain('Ana');
+      expect(dialog.textContent).toContain('$16.000 CLP');
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      dialog.querySelector<HTMLButtonElement>('[aria-label="Cerrar detalle"]')!.click();
+      vi.advanceTimersByTime(160);
+      harness.detectChanges();
+      vi.useRealTimers();
+      expect(document.activeElement).toBe(opener);
+    }
+  });
+
+  it('actualiza el diálogo y ambas listas tras aprobar, impidiendo envíos duplicados', async () => {
+    const harness = await open();
+    managersContext();
+    const pending = booking('1', '12', 'Pending');
+    getBookings().flush(page([pending]));
+    getBookings('Pending').flush(page([pending]));
+    harness.detectChanges();
+    const element = harness.routeNativeElement as HTMLElement;
+    const opener = element.querySelector<HTMLButtonElement>('.request-detail')!;
+    opener.focus();
+    opener.click();
+    harness.detectChanges();
+    requests.expectOne((req) => req.url === `${base}/bookings/1/change-requests`).flush(page([]));
+    harness.detectChanges();
+    const dialog = element.querySelector<HTMLElement>('[role=dialog]')!;
+    const click = (label: string) => [...dialog.querySelectorAll<HTMLButtonElement>('button')]
+      .find((button) => button.textContent?.trim() === label)!.click();
+    click('Aprobar');
+    harness.detectChanges();
+    click('Confirmar');
+    harness.detectChanges();
+    expect(dialog.textContent).toContain('Guardando');
+    expect([...dialog.querySelectorAll('button')].every((button) => button.disabled)).toBe(true);
+    dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(element.querySelector('[role=dialog]')).toBeTruthy();
+    const action = requests.expectOne(`${base}/bookings/1/approve`);
+    requests.expectNone(`${base}/bookings/1/approve`);
+    action.flush({ ...pending, status: 'Confirmed' });
+    harness.detectChanges();
+    expect(dialog.querySelector('.status')?.textContent).toContain('Confirmada');
+    requests.expectNone(`${base}/bookings/1`);
+    getBookings().flush(page([{ ...pending, status: 'Confirmed' }]));
+    getBookings('Pending').flush(page([]));
+    requests.expectOne((req) => req.url === `${base}/bookings/1/change-requests`).flush(page([]));
+    harness.detectChanges();
+    expect(dialog.querySelector('.status')?.textContent).toContain('Confirmada');
+    expect(dialog.textContent).not.toContain('Aprobar reserva');
+    expect(element.querySelector('.booking .status')?.textContent).toContain('Confirmada');
+    expect(element.textContent).toContain('No tienes solicitudes pendientes');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    dialog.querySelector<HTMLButtonElement>('[aria-label="Cerrar detalle"]')!.click();
+    vi.advanceTimersByTime(160);
+    harness.detectChanges();
+    vi.useRealTimers();
+    expect(document.activeElement).toBe(element.querySelector('[aria-labelledby="pending-title"]'));
+  });
+
+  it('actualiza el detalle cuando una solicitud de cambio devuelve solo la solicitud', async () => {
+    const harness = await open();
+    managersContext();
+    const pending = booking('1', '12', 'Pending');
+    getBookings().flush(page([]));
+    getBookings('Pending').flush(page([pending]));
+    harness.detectChanges();
+    const element = harness.routeNativeElement as HTMLElement;
+    element.querySelector<HTMLButtonElement>('.request-detail')!.click();
+    harness.detectChanges();
+    const change = { id: 'change', requestedByType: 'Customer', status: 'Pending', requestedStartAt: null,
+      requestedEndAt: null, requestedCustomerName: 'Cliente actualizado', requestedCustomerEmail: null,
+      requestedCustomerPhone: null, reason: null, expiresAt: '2030-01-01T00:00:00Z' };
+    requests.expectOne((req) => req.url === `${base}/bookings/1/change-requests`).flush(page([change]));
+    harness.detectChanges();
+    const dialog = element.querySelector<HTMLElement>('[role=dialog]')!;
+    const click = (label: string) => [...dialog.querySelectorAll<HTMLButtonElement>('button')]
+      .find((button) => button.textContent?.trim() === label)!.click();
+    click('Aprobar cambio');
+    harness.detectChanges();
+    click('Confirmar');
+    requests.expectOne(`${base}/bookings/1/change-requests/change/approve`).flush({ ...change, status: 'Applied' });
+    const updated = { ...pending, customerName: 'Cliente actualizado' };
+    getBookings().flush(page([]));
+    getBookings('Pending').flush(page([updated]));
+    requests.expectOne(`${base}/bookings/1`).flush(updated);
+    requests.expectOne((req) => req.url === `${base}/bookings/1/change-requests`).flush(page([{ ...change, status: 'Applied' }]));
+    harness.detectChanges();
+    expect(dialog.querySelector('h2')?.textContent).toContain('Cliente actualizado');
+    expect(element.querySelector('.request-detail')?.textContent).toContain('Cliente actualizado');
+    expect(dialog.textContent).toContain('Aplicada');
   });
 });

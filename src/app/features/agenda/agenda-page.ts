@@ -1,17 +1,15 @@
 import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
-import { distinctUntilChanged, filter, finalize, interval, map, Subject, takeUntil } from 'rxjs';
+import { distinctUntilChanged, filter, map, Subject, takeUntil } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
-import { Booking, BookingAction, BookingChangeRequest, BookingService, BookingStatus, Professional } from '../../core/bookings/booking.service';
+import { Booking, BookingService, BookingStatus, Professional } from '../../core/bookings/booking.service';
 import { BusinessService } from '../../core/businesses/business.service';
-import { NotificationService } from '../../core/notifications/notification.service';
+import { BookingDetail } from '../../shared/booking-detail/booking-detail';
 
 type State = 'loading' | 'ready' | 'error';
-type Resolution = { kind: 'booking'; action: BookingAction } |
-  { kind: 'change'; action: 'approve' | 'reject'; changeId: string };
-
 @Component({
+  imports: [BookingDetail],
   templateUrl: './agenda-page.html',
   styleUrl: './agenda-page.scss',
 })
@@ -20,12 +18,9 @@ export class AgendaPage {
   private readonly auth = inject(AuthService);
   private readonly businesses = inject(BusinessService);
   private readonly service = inject(BookingService);
-  private readonly notifications = inject(NotificationService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly tenantChanged = new Subject<void>();
   private readonly bookingsReloaded = new Subject<void>();
-  private readonly selectionChanged = new Subject<void>();
-  private readonly changesReloaded = new Subject<void>();
 
   protected readonly tenantId = signal('');
   protected readonly canManage = computed(() => {
@@ -37,20 +32,13 @@ export class AgendaPage {
   protected readonly zoneState = signal<State>('loading');
   protected readonly bookingsState = signal<State>('loading');
   protected readonly professionalsState = signal<State>('loading');
-  protected readonly changesState = signal<State>('ready');
   protected readonly bookings = signal<Booking[]>([]);
   protected readonly professionals = signal<Professional[]>([]);
-  protected readonly changes = signal<BookingChangeRequest[]>([]);
   protected readonly selected = signal<Booking | null>(null);
   protected readonly date = signal('');
   protected readonly view = signal<'day' | 'week'>('week');
   protected readonly status = signal<BookingStatus | ''>('');
   protected readonly professional = signal('');
-  protected readonly resolution = signal<Resolution | null>(null);
-  protected readonly reason = signal('');
-  protected readonly saving = signal(false);
-  protected readonly now = signal(Date.now());
-  protected readonly actionError = signal('');
   protected readonly statuses: BookingStatus[] = ['Pending', 'Confirmed', 'Rejected', 'Cancelled', 'Expired', 'Completed', 'NoShow'];
   protected readonly days = computed(() => {
     const date = this.date();
@@ -81,13 +69,10 @@ export class AgendaPage {
       takeUntilDestroyed(),
     ).subscribe((id) => {
       this.tenantChanged.next();
-      this.selectionChanged.next();
       this.tenantId.set(id);
       this.bookings.set([]);
       this.professionals.set([]);
       this.selected.set(null);
-      this.resolution.set(null);
-      this.actionError.set('');
       this.status.set('');
       this.professional.set('');
       this.zone.set('UTC');
@@ -100,7 +85,6 @@ export class AgendaPage {
       }
       this.loadBookings();
     });
-    interval(30_000).pipe(takeUntilDestroyed()).subscribe(() => this.now.set(Date.now()));
   }
 
   protected today(): void {
@@ -137,9 +121,9 @@ export class AgendaPage {
     });
   }
 
-  protected loadBookings(): void {
+  protected loadBookings(background = false): void {
     this.bookingsReloaded.next();
-    this.bookingsState.set('loading');
+    if (!background) this.bookingsState.set('loading');
     this.service.bookings(this.tenantId()).pipe(
       takeUntil(this.bookingsReloaded), takeUntil(this.tenantChanged), takeUntilDestroyed(this.destroyRef),
     ).subscribe({
@@ -166,75 +150,12 @@ export class AgendaPage {
   }
 
   protected select(booking: Booking | null): void {
-    if (this.saving()) return;
-    this.selectionChanged.next();
     this.selected.set(booking);
-    this.resolution.set(null);
-    this.actionError.set('');
-    this.changes.set([]);
-    if (booking) this.loadChanges();
   }
 
-  protected loadChanges(): void {
-    const booking = this.selected();
-    if (!booking) return;
-    this.changesReloaded.next();
-    this.changesState.set('loading');
-    this.service.changes(this.tenantId(), booking.id).pipe(
-      takeUntil(this.changesReloaded), takeUntil(this.selectionChanged),
-      takeUntil(this.tenantChanged), takeUntilDestroyed(this.destroyRef),
-    ).subscribe({
-      next: (changes) => { this.changes.set(changes); this.changesState.set('ready'); },
-      error: () => this.changesState.set('error'),
-    });
-  }
-
-  protected canAct(booking: Booking, action: BookingAction): boolean {
-    if (action === 'approve' || action === 'reject') return this.canManage() && booking.status === 'Pending';
-    if (action === 'cancel') return this.canManage() && (booking.status === 'Pending' || booking.status === 'Confirmed');
-    return booking.status === 'Confirmed' &&
-      this.now() >= Date.parse(action === 'complete' ? booking.endAt : booking.startAt);
-  }
-
-  protected prepare(resolution: Resolution): void {
-    this.resolution.set(resolution);
-    this.reason.set('');
-    this.actionError.set('');
-  }
-
-  protected submit(): void {
-    const booking = this.selected();
-    const resolution = this.resolution();
-    if (!booking || !resolution || this.saving()) return;
-    if (resolution.kind === 'booking' && !this.canAct(booking, resolution.action)) return;
-    if (resolution.kind === 'change' && (!this.canManage() || !this.changes().some((change) =>
-      change.id === resolution.changeId && change.status === 'Pending' && change.requestedByType === 'Customer'))) return;
-    const reason = this.reason().trim();
-    if (resolution.kind === 'booking' && resolution.action === 'cancel' && !reason) {
-      this.actionError.set('Indica el motivo de la cancelación.');
-      return;
-    }
-    this.actionError.set('');
-    this.saving.set(true);
-    const request = resolution.kind === 'booking'
-      ? this.service.act(this.tenantId(), booking.id, resolution.action, reason)
-      : this.service.resolveChange(this.tenantId(), booking.id, resolution.changeId, resolution.action);
-    request.pipe(
-      takeUntil(this.selectionChanged), takeUntil(this.tenantChanged),
-      takeUntilDestroyed(this.destroyRef), finalize(() => this.saving.set(false)),
-    ).subscribe({
-      next: () => {
-        this.resolution.set(null);
-        this.notifications.show('success', 'Los cambios se guardaron correctamente.');
-        this.loadBookings();
-        this.loadChanges();
-      },
-      error: () => {
-        this.notifications.show('error', 'No pudimos guardar los cambios. La reserva puede haber cambiado; actualiza e inténtalo de nuevo.');
-        this.loadBookings();
-        this.loadChanges();
-      },
-    });
+  protected refresh(booking: Booking | null): void {
+    if (booking) this.selected.set(booking);
+    this.loadBookings(true);
   }
 
   protected name(id: string): string {
@@ -264,23 +185,6 @@ export class AgendaPage {
       Expired: 'Vencida', Completed: 'Completada', NoShow: 'No asistió',
     };
     return labels[status];
-  }
-
-  protected changeStatusLabel(status: BookingChangeRequest['status']): string {
-    const labels: Record<BookingChangeRequest['status'], string> = {
-      Pending: 'Pendiente', Accepted: 'Aceptada', Applied: 'Aplicada',
-      Rejected: 'Rechazada', Expired: 'Vencida', Failed: 'Fallida',
-    };
-    return labels[status];
-  }
-
-  protected actionLabel(resolution: Resolution): string {
-    if (resolution.kind === 'change') return resolution.action === 'approve' ? 'Aprobar cambio' : 'Rechazar cambio';
-    const labels: Record<BookingAction, string> = {
-      approve: 'Aprobar reserva', reject: 'Rechazar reserva', cancel: 'Cancelar reserva',
-      complete: 'Marcar completada', 'no-show': 'Registrar inasistencia',
-    };
-    return labels[resolution.action];
   }
 
   private dayKey(date: Date): string {

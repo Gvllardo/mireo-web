@@ -56,6 +56,10 @@ export class BookingService {
     });
   }
 
+  booking(tenantId: string, bookingId: string): Observable<Booking> {
+    return this.http.get<Booking>(this.bookingUrl(tenantId, bookingId));
+  }
+
   professionals(tenantId: string): Observable<Professional[]> {
     return allPages<Professional>(this.http, `${this.base}/tenants/${encodeURIComponent(tenantId)}/professionals`);
   }

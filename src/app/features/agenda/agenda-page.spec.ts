@@ -18,7 +18,7 @@ const booking = {
   id: 'one', staffMemberId: 'staff', serviceName: 'Corte', customerName: 'María',
   customerEmail: 'maria@example.com', customerPhone: null, customerNotes: 'Nota',
   startAt: '2020-01-02T00:30:00Z', endAt: '2020-01-02T01:30:00Z',
-  durationMinutesAtBooking: 60, priceAtBooking: 25, currencyAtBooking: 'CLP',
+  durationMinutesAtBooking: 60, priceAtBooking: 16000.5, currencyAtBooking: 'CLP',
   cancellationReasonText: null, status: 'Confirmed',
 };
 
@@ -65,7 +65,10 @@ describe('Agenda', () => {
     button!.click();
   }
 
-  afterEach(() => requests.verify());
+  afterEach(() => {
+    requests.verify();
+    vi.useRealTimers();
+  });
 
   it('carga todas las páginas y agrupa por fecha local, con filtros y detalle', async () => {
     const harness = await open();
@@ -101,10 +104,11 @@ describe('Agenda', () => {
     setDate(harness);
     expect(element.querySelector('.booking')?.textContent).toContain('Ana');
     (element.querySelector('.booking') as HTMLButtonElement).click();
+    harness.detectChanges();
     requests.expectOne((req) => req.url === `${base}/bookings/one/change-requests`).flush(page([]));
     harness.detectChanges();
     expect(element.textContent).toContain('maria@example.com');
-    expect(element.textContent).toContain('25 CLP');
+    expect(element.textContent).toContain('$16.000,5 CLP');
     click(element, 'Cancelar reserva');
     harness.detectChanges();
     click(element, 'Confirmar');
@@ -133,6 +137,7 @@ describe('Agenda', () => {
     expect(element.textContent).toContain('America/Santiago');
     expect(element.querySelector('.booking')?.textContent).toContain('21:30');
     (element.querySelector('.booking') as HTMLButtonElement).click();
+    harness.detectChanges();
     requests.expectOne((req) => req.url === `${base}/bookings/one/change-requests`).flush(page([]));
     harness.detectChanges();
     expect(element.textContent).not.toContain('Cancelar reserva');
@@ -145,6 +150,8 @@ describe('Agenda', () => {
     requests.expectOne((req) => req.url === `${base}/bookings/one/change-requests`).flush(page([]));
     harness.detectChanges();
     expect(notices()).toContain('No pudimos guardar');
+    expect(element.querySelector('[role=dialog] [role=alert]')?.textContent).toContain('No pudimos guardar');
+    expect(element.querySelector<HTMLButtonElement>('[role=dialog] .confirmation .button')?.disabled).toBe(false);
     requests.expectNone(`${base}/configuration`);
   });
 
@@ -167,6 +174,7 @@ describe('Agenda', () => {
     setDate(harness);
     const element = harness.routeNativeElement as HTMLElement;
     (element.querySelector('.booking') as HTMLButtonElement).click();
+    harness.detectChanges();
     requests.expectOne((req) => req.url === `${base}/bookings/one/change-requests`).flush(page([]));
     harness.detectChanges();
     click(element, 'No asistió');
@@ -187,6 +195,7 @@ describe('Agenda', () => {
     setDate(harness);
     const element = harness.routeNativeElement as HTMLElement;
     (element.querySelector('.booking') as HTMLButtonElement).click();
+    harness.detectChanges();
     const change = { id: 'change', requestedByType: 'Customer', status: 'Pending', requestedStartAt: null,
       requestedEndAt: null, requestedCustomerName: 'Nuevo nombre', requestedCustomerEmail: null,
       requestedCustomerPhone: null, reason: null, expiresAt: '2030-01-01T00:00:00Z' };
@@ -202,5 +211,71 @@ describe('Agenda', () => {
     harness.detectChanges();
     expect(notices()).toContain('Los cambios se guardaron');
     expect(element.querySelectorAll('.change button').length).toBe(0);
+  });
+
+  it('abre un diálogo accesible y cierra con botón, Escape o fondo, restaurando foco y scroll', async () => {
+    const harness = await open();
+    managerContext();
+    getBookings().flush(page([booking]));
+    setDate(harness);
+    const element = harness.routeNativeElement as HTMLElement;
+    const opener = element.querySelector<HTMLButtonElement>('.booking')!;
+    const originalOverflow = document.body.style.overflow;
+
+    for (const method of ['button', 'escape', 'backdrop']) {
+      opener.focus();
+      opener.click();
+      harness.detectChanges();
+      requests.expectOne((req) => req.url === `${base}/bookings/one/change-requests`).flush(page([]));
+      harness.detectChanges();
+      const dialog = element.querySelector<HTMLElement>('[role=dialog]')!;
+      expect(dialog.getAttribute('aria-modal')).toBe('true');
+      expect(dialog.getAttribute('aria-labelledby')).toBe('detail-title');
+      expect(document.activeElement).toBe(dialog);
+      expect(document.body.style.overflow).toBe('hidden');
+      const focusable = dialog.querySelectorAll<HTMLButtonElement>('button:not([disabled])');
+      focusable[0].focus();
+      focusable[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }));
+      expect(document.activeElement).toBe(focusable[focusable.length - 1]);
+      focusable[focusable.length - 1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+      expect(document.activeElement).toBe(focusable[0]);
+      opener.focus();
+      expect(document.activeElement).toBe(dialog);
+      dialog.click();
+      expect(element.querySelector('[role=dialog]')).toBeTruthy();
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      if (method === 'button') dialog.querySelector<HTMLButtonElement>('[aria-label="Cerrar detalle"]')!.click();
+      else if (method === 'escape') dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      else element.querySelector<HTMLElement>('.backdrop')!.click();
+      vi.advanceTimersByTime(160);
+      harness.detectChanges();
+      vi.useRealTimers();
+      expect(element.querySelector('[role=dialog]')).toBeNull();
+      expect(document.activeElement).toBe(opener);
+      expect(document.body.style.overflow).toBe(originalOverflow);
+    }
+  });
+
+  it.each([
+    ['Pending', 'Pendiente', true],
+    ['Confirmed', 'Confirmada', true],
+    ['Rejected', 'Rechazada', false],
+    ['Cancelled', 'Cancelada', false],
+    ['Expired', 'Vencida', false],
+    ['Completed', 'Completada', false],
+    ['NoShow', 'No asistió', false],
+  ])('muestra el estado %s y sus acciones permitidas', async (status, label, actionable) => {
+    const harness = await open();
+    managerContext();
+    getBookings().flush(page([{ ...booking, status }]));
+    setDate(harness);
+    const element = harness.routeNativeElement as HTMLElement;
+    element.querySelector<HTMLButtonElement>('.booking')!.click();
+    harness.detectChanges();
+    requests.expectOne((req) => req.url === `${base}/bookings/one/change-requests`).flush(page([]));
+    harness.detectChanges();
+    const dialog = element.querySelector<HTMLElement>('[role=dialog]')!;
+    expect(dialog.querySelector('.status')?.textContent).toContain(label);
+    expect(!!dialog.querySelector('.actions button')).toBe(actionable);
   });
 });
