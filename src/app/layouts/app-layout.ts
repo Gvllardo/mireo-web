@@ -27,9 +27,13 @@ import { LoadingLabel } from '../shared/loading/loading-label';
         <nav class="workspace-nav" aria-label="Espacio de trabajo">
           <a [routerLink]="['/app', business()?.tenantId, 'dashboard']" routerLinkActive="active" ariaCurrentWhenActive="page">Inicio</a>
           <a [routerLink]="['/app', business()?.tenantId, 'bookings']" routerLinkActive="active" ariaCurrentWhenActive="page">Agenda y reservas</a>
+          @if (business()?.status === 'Active' && business()?.role === 'Professional') {
+            <a [routerLink]="['/app', business()?.tenantId, 'availability', 'me']" routerLinkActive="active" ariaCurrentWhenActive="page">Mi disponibilidad</a>
+          }
           @if (business()?.status === 'Active' && (business()?.role === 'Owner' || business()?.role === 'Administrator')) {
             <a [routerLink]="['/app', business()?.tenantId, 'services']" routerLinkActive="active" ariaCurrentWhenActive="page">Servicios</a>
             <a [routerLink]="['/app', business()?.tenantId, 'professionals']" routerLinkActive="active" ariaCurrentWhenActive="page">Profesionales</a>
+            <a [routerLink]="['/app', business()?.tenantId, 'availability']" routerLinkActive="active" ariaCurrentWhenActive="page">Disponibilidad</a>
             <a [routerLink]="['/app', business()?.tenantId, 'settings']" routerLinkActive="active" ariaCurrentWhenActive="page">Configuración</a>
           }
         </nav>

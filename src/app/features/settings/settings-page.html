@@ -24,6 +24,7 @@
       <button type="button" [disabled]="saving()" [attr.aria-pressed]="section() === 'general'" (click)="section.set('general')">General</button>
       <button type="button" [disabled]="saving()" [attr.aria-pressed]="section() === 'contact'" (click)="section.set('contact')">Contacto</button>
       <button type="button" [disabled]="saving()" [attr.aria-pressed]="section() === 'hours'" (click)="section.set('hours')">Horarios y zona horaria</button>
+      <button type="button" [disabled]="saving()" [attr.aria-pressed]="section() === 'policies'" (click)="section.set('policies')">Políticas de reserva</button>
       <button type="button" [disabled]="saving()" [attr.aria-pressed]="section() === 'public'" (click)="section.set('public')">Página pública</button>
     </nav>
 
@@ -101,6 +102,41 @@
         </fieldset>
         @if (canEdit()) {
           <div class="actions"><button class="button" type="submit" [disabled]="saving()"><app-loading-label [loading]="saving()" label="Guardar zona horaria" pendingLabel="Guardando…" /></button></div>
+        }
+      </form>
+    } @else if (section() === 'policies') {
+      <form class="card" [formGroup]="policies" (ngSubmit)="savePolicies()" novalidate>
+        <h2>Políticas de reserva</h2>
+        <p>Configura el periodo de reserva y las opciones disponibles para tus clientes.</p>
+        <fieldset [disabled]="!canEdit() || saving()">
+          <div class="field">
+            <label for="settings-advance">Anticipación máxima de reserva (días)</label>
+            <input id="settings-advance" type="number" min="1" max="60" step="1" formControlName="bookingAdvanceLimitDays" [attr.aria-invalid]="policies.controls.bookingAdvanceLimitDays.invalid && policies.controls.bookingAdvanceLimitDays.touched" [attr.aria-describedby]="policies.controls.bookingAdvanceLimitDays.invalid && policies.controls.bookingAdvanceLimitDays.touched ? 'advance-help advance-error' : 'advance-help'" />
+            <span id="advance-help">Entre 1 y 60 días, contando desde la fecha actual del negocio.</span>
+            @if (policies.controls.bookingAdvanceLimitDays.invalid && policies.controls.bookingAdvanceLimitDays.touched) { <span class="field-error" id="advance-error">Ingresa un número entero entre 1 y 60.</span> }
+          </div>
+          <div class="field">
+            <label for="settings-expiration">Expiración de solicitudes pendientes (horas)</label>
+            <input id="settings-expiration" type="number" min="1" max="2147483647" step="1" formControlName="pendingExpirationHours" [attr.aria-invalid]="policies.controls.pendingExpirationHours.invalid && policies.controls.pendingExpirationHours.touched" [attr.aria-describedby]="policies.controls.pendingExpirationHours.invalid && policies.controls.pendingExpirationHours.touched ? 'expiration-help expiration-error' : 'expiration-help'" />
+            <span id="expiration-help">Se aplica al crear una solicitud pendiente.</span>
+            @if (policies.controls.pendingExpirationHours.invalid && policies.controls.pendingExpirationHours.touched) { <span class="field-error" id="expiration-error">Ingresa un número entero entre 1 y 2147483647.</span> }
+          </div>
+          <div class="field">
+            <label class="checkbox"><input type="checkbox" formControlName="allowCustomerCancellation" /> Permitir cancelaciones por clientes</label>
+          </div>
+          <div class="field">
+            <label for="settings-cancellation-notice">Anticipación mínima para cancelar (horas)</label>
+            <input id="settings-cancellation-notice" type="number" min="0" max="2147483647" step="1" formControlName="cancellationMinimumNoticeHours" [attr.aria-invalid]="policies.controls.cancellationMinimumNoticeHours.invalid && policies.controls.cancellationMinimumNoticeHours.touched" [attr.aria-describedby]="policies.controls.cancellationMinimumNoticeHours.invalid && policies.controls.cancellationMinimumNoticeHours.touched ? 'cancellation-help cancellation-error' : 'cancellation-help'" />
+            <span id="cancellation-help">Aplica a reservas confirmadas cuando la cancelación por clientes está permitida. Las solicitudes pendientes vigentes no requieren esta anticipación.</span>
+            @if (policies.controls.cancellationMinimumNoticeHours.invalid && policies.controls.cancellationMinimumNoticeHours.touched) { <span class="field-error" id="cancellation-error">Ingresa un número entero entre 0 y 2147483647.</span> }
+          </div>
+          <div class="field">
+            <label class="checkbox"><input type="checkbox" formControlName="allowCustomerRescheduling" /> Permitir solicitudes de cambio por clientes</label>
+            <span>Incluye solicitudes de cambio de horario y de datos de contacto.</span>
+          </div>
+        </fieldset>
+        @if (canEdit()) {
+          <div class="actions"><button class="button" type="submit" [disabled]="saving()"><app-loading-label [loading]="saving()" label="Guardar políticas" pendingLabel="Guardando…" /></button></div>
         }
       </form>
     } @else {

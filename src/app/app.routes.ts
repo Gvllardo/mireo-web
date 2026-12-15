@@ -123,13 +123,37 @@ export const routes: Routes = [
           import('./features/professionals/professional-exceptions-page').then((module) => module.ProfessionalExceptionsPage),
       },
       {
+        path: 'professionals/:staffMemberId/availability/dates',
+        title: 'Horarios por fecha · Mireo',
+        loadComponent: () =>
+          import('./features/professionals/professional-dates-page').then((module) => module.ProfessionalDatesPage),
+      },
+      {
         path: 'availability',
         title: 'Disponibilidad · Mireo',
-        loadComponent: placeholder,
-        data: {
-          title: 'Disponibilidad',
-          description: 'La gestión de disponibilidad estará disponible próximamente.',
-        },
+        loadComponent: () =>
+          import('./features/professionals/availability-page').then((module) => module.AvailabilityPage),
+      },
+      {
+        path: 'availability/me',
+        title: 'Mi disponibilidad · Mireo',
+        data: { ownAvailability: true },
+        loadComponent: () =>
+          import('./features/professionals/professional-detail-page').then((module) => module.ProfessionalDetailPage),
+      },
+      {
+        path: 'availability/me/exceptions',
+        title: 'Mis excepciones · Mireo',
+        data: { ownAvailability: true },
+        loadComponent: () =>
+          import('./features/professionals/professional-exceptions-page').then((module) => module.ProfessionalExceptionsPage),
+      },
+      {
+        path: 'availability/me/dates',
+        title: 'Mis horarios por fecha · Mireo',
+        data: { ownAvailability: true },
+        loadComponent: () =>
+          import('./features/professionals/professional-dates-page').then((module) => module.ProfessionalDatesPage),
       },
       {
         path: 'bookings',

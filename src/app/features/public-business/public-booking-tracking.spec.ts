@@ -114,6 +114,24 @@ describe('Seguimiento público de reserva', () => {
     expect(page.textContent).not.toContain('Cancelar reserva');
   });
 
+  it.each([
+    ['customer_cancellation_disabled', 'Este negocio no permite cancelar'],
+    ['cancellation_notice_too_short', 'Ya pasó el plazo mínimo para cancelar'],
+  ])('informa el rechazo de cancelación %s devuelto por la API', async (code, message) => {
+    const harness = await loadValidBooking();
+    const page = harness.routeNativeElement as HTMLElement;
+    expect(page.textContent).toContain('sujetas a las políticas del negocio');
+    [...page.querySelectorAll('button')].find((button) => button.textContent?.includes('Cancelar reserva'))!.click();
+    harness.detectChanges();
+    [...page.querySelectorAll('button')].find((button) => button.textContent?.includes('Sí, cancelar reserva'))!.click();
+    requests.expectOne(`${api}/auth/csrf`).flush({ requestToken: 'csrf-token' });
+    requests.expectOne(`${api}/public/bookings/booking-123/cancel`)
+      .flush({ code }, { status: 409, statusText: 'Conflict' });
+    harness.detectChanges();
+    expect(page.textContent).toContain(message);
+    expect(page.textContent).toContain('Pendiente de aprobación');
+  });
+
   it('solicita un horario devuelto por la API sin alterar el servicio ni bloquearlo', async () => {
     const harness = await loadValidBooking();
     const page = harness.routeNativeElement as HTMLElement;
@@ -159,6 +177,30 @@ describe('Seguimiento público de reserva', () => {
     expect(page.textContent).toContain('El horario actual se mantiene');
     expect(page.textContent).toContain('Pendiente');
     expect(page.textContent).toContain('5 de enero de 2027');
+  });
+
+  it('informa cuando el servidor no permite solicitudes de cambio', async () => {
+    const harness = await loadValidBooking();
+    const page = harness.routeNativeElement as HTMLElement;
+    [...page.querySelectorAll('button')].find((button) => button.textContent?.includes('Solicitar otro horario'))!.click();
+    harness.detectChanges();
+    const date = page.querySelector<HTMLInputElement>('#change-date')!;
+    date.value = '2027-01-03';
+    date.dispatchEvent(new Event('change'));
+    requests.expectOne((request) => request.url === `${api}/public/tenants/espacio-prueba/availability`).flush({
+      slug: 'espacio-prueba', serviceId: 'service-1', timeZone: 'UTC',
+      days: [{ localDate: '2027-01-03', slots: [slot] }],
+    });
+    harness.detectChanges();
+    page.querySelector<HTMLButtonElement>('.slot')!.click();
+    harness.detectChanges();
+    page.querySelector<HTMLButtonElement>('.action-card .button')!.click();
+    requests.expectOne(`${api}/auth/csrf`).flush({ requestToken: 'csrf-token' });
+    requests.expectOne(`${api}/public/bookings/booking-123/change-requests`)
+      .flush({ code: 'customer_rescheduling_disabled' }, { status: 409, statusText: 'Conflict' });
+    harness.detectChanges();
+    expect(page.textContent).toContain('Este negocio no permite solicitar cambios de horario');
+    expect(page.textContent).toContain('Pendiente de aprobación');
   });
 
   it('trata tokens inválidos o revocados como acceso no disponible', async () => {

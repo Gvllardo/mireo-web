@@ -19,6 +19,8 @@ fieldset { display: grid; gap: 1.2rem; min-width: 0; margin: .5rem 0 0; padding:
 .field > span { overflow-wrap: anywhere; }
 .field a { color: var(--color-brand-dark); overflow-wrap: anywhere; }
 input, textarea { width: 100%; min-height: 2.75rem; padding: .65rem .8rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); color: var(--color-text); background: var(--color-surface); }
+.checkbox { display: flex; align-items: center; gap: .65rem; }
+.checkbox input { width: 1.15rem; min-height: 1.15rem; margin: 0; accent-color: var(--color-brand-dark); }
 textarea { min-height: 7rem; resize: vertical; }
 input[aria-invalid="true"] { border-color: var(--color-error); }
 .field .field-error { color: var(--color-error); }

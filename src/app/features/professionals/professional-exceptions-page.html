@@ -2,10 +2,10 @@
   @if (saving()) {
     <span class="back-link" aria-disabled="true">Guardando…</span>
   } @else {
-    <a class="back-link" [routerLink]="['/app', tenantId(), 'professionals', staffId()]" [queryParams]="{ section: 'availability', q: search() || null }">← Volver a la disponibilidad</a>
+    <a class="back-link" [routerLink]="ownAvailability ? ['/app', tenantId(), 'availability', 'me'] : ['/app', tenantId(), 'professionals', staffId()]" [queryParams]="ownAvailability ? {} : { section: 'availability', q: search() || null }">← Volver a la disponibilidad</a>
   }
   @if (!canManage()) {
-    <p class="notice" role="alert">Solo propietarios y administradores pueden consultar y gestionar el equipo.</p>
+    <p class="notice" role="alert">{{ ownAvailability ? 'Esta sección está disponible para profesionales.' : 'Solo propietarios y administradores pueden consultar y gestionar el equipo.' }}</p>
   } @else if (state() === 'loading') {
     <p role="status">Cargando profesional…</p>
   } @else if (state() === 'error') {
@@ -15,11 +15,29 @@
       <p class="eyebrow">DISPONIBILIDAD · {{ professional.displayName }}</p>
       <h1 id="exceptions-title">Excepciones</h1>
       <nav class="availability-nav" aria-label="Secciones de disponibilidad">
-        <a [routerLink]="['/app', tenantId(), 'professionals', staffId()]" [queryParams]="{ section: 'availability', q: search() || null }">Horario semanal</a>
+        @if (saving()) {
+          <span aria-disabled="true">Horario semanal</span>
+        } @else {
+          <a [routerLink]="ownAvailability ? ['/app', tenantId(), 'availability', 'me'] : ['/app', tenantId(), 'professionals', staffId()]" [queryParams]="ownAvailability ? {} : { section: 'availability', q: search() || null }">Horario semanal</a>
+        }
         <span aria-current="page">Excepciones</span>
+        @if (saving()) {
+          <span aria-disabled="true">Horarios por fecha</span>
+        } @else {
+          <a [routerLink]="ownAvailability ? ['/app', tenantId(), 'availability', 'me', 'dates'] : ['/app', tenantId(), 'professionals', staffId(), 'availability', 'dates']" [queryParams]="search() ? { q: search() } : {}">Horarios por fecha</a>
+        }
       </nav>
       <p class="intro">Todas las fechas y horas de esta página se expresan en <strong>UTC</strong>.</p>
       <p class="notice">Las excepciones pueden afectar reservas existentes. No se cancelarán ni modificarán automáticamente.</p>
+      @if (result(); as saved) {
+        @if (saved.potentiallyAffectedBookingCount) {
+          <div class="notice" role="alert">
+            <p>Reservas potencialmente afectadas: {{ saved.potentiallyAffectedBookingCount }}. No se modificaron.</p>
+            <ul>@for (booking of saved.potentiallyAffectedBookings; track booking.bookingId) { <li>{{ booking.startAt | date:'dd/MM/yyyy HH:mm':'UTC' }} – {{ booking.endAt | date:'dd/MM/yyyy HH:mm':'UTC' }} UTC</li> }</ul>
+            @if (saved.potentiallyAffectedBookingCount > saved.potentiallyAffectedBookings.length) { <p>Se muestran solo las primeras {{ saved.potentiallyAffectedBookings.length }} reservas.</p> }
+          </div>
+        }
+      }
       @if (!professional.isActive || professional.membershipStatus !== 'Active') {
         <p class="notice">El profesional está inactivo; no se puede modificar su disponibilidad.</p>
       }

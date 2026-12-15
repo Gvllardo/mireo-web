@@ -11,12 +11,9 @@ import {
 import { ServiceCatalogService, ServiceDetails } from '../../core/services/service-catalog.service';
 import { professionalErrorMessage } from './professional-errors';
 import { NotificationService } from '../../core/notifications/notification.service';
+import { validTimeBlocks } from './availability-blocks';
 
 type State = 'loading' | 'ready' | 'error';
-function timeValue(value: string): number {
-  const match = /^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d)(\.\d{1,7})?)?$/.exec(value);
-  return match ? Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3] ?? 0) + Number(match[4] ?? 0) : NaN;
-}
 
 @Component({
   imports: [FormsModule, RouterLink],
@@ -35,11 +32,12 @@ export class ProfessionalDetailPage {
   private readonly selectionChanged = new Subject<void>();
   private readonly associationsReloaded = new Subject<void>();
 
+  protected readonly ownAvailability = this.route.snapshot.data['ownAvailability'] === true;
   protected readonly tenantId = signal('');
   protected readonly staffMemberId = signal('');
   protected readonly canManage = computed(() => this.auth.memberships().some((m) =>
     m.tenantId.toLowerCase() === this.tenantId().toLowerCase() && m.status === 'Active'
-      && (m.role === 'Owner' || m.role === 'Administrator')));
+      && (this.ownAvailability ? m.role === 'Professional' : (m.role === 'Owner' || m.role === 'Administrator'))));
   protected readonly state = signal<State>('loading');
   protected readonly error = signal('');
   protected readonly search = signal('');
@@ -69,7 +67,7 @@ export class ProfessionalDetailPage {
     this.router.events.pipe(
       filter((event): event is NavigationEnd => event instanceof NavigationEnd),
       startWith(null),
-      map(() => ({ tenantId: this.route.parent!.snapshot.paramMap.get('tenantId'), staffId: this.route.snapshot.paramMap.get('staffMemberId') })),
+      map(() => ({ tenantId: this.route.parent!.snapshot.paramMap.get('tenantId'), staffId: this.ownAvailability ? 'me' : this.route.snapshot.paramMap.get('staffMemberId') })),
       filter((ids): ids is { tenantId: string; staffId: string } => !!ids.tenantId && !!ids.staffId),
       distinctUntilChanged((a, b) => a.tenantId === b.tenantId && a.staffId === b.staffId),
       takeUntilDestroyed(),
@@ -79,7 +77,7 @@ export class ProfessionalDetailPage {
       this.tenantId.set(tenantId);
       this.staffMemberId.set(staffId);
       this.selected.set(null);
-      this.section.set(this.route.snapshot.queryParamMap.get('section') === 'availability' ? 'availability' : 'general');
+      this.section.set(this.ownAvailability || this.route.snapshot.queryParamMap.get('section') === 'availability' ? 'availability' : 'general');
       this.detailError.set('');
       if (this.canManage()) this.load();
     });
@@ -91,22 +89,27 @@ export class ProfessionalDetailPage {
     this.selected.set(null);
     this.state.set('loading');
     this.error.set('');
-    this.api.get(this.tenantId(), this.staffMemberId()).pipe(
+    const request = this.ownAvailability
+      ? this.api.me(this.tenantId())
+      : this.api.get(this.tenantId(), this.staffMemberId());
+    request.pipe(
       takeUntil(this.selectionChanged), takeUntil(this.contextChanged), takeUntilDestroyed(this.destroyRef),
     ).subscribe({
       next: (person) => {
-        if (person.id.toLowerCase() !== this.staffMemberId().toLowerCase()) {
+        if (!this.ownAvailability && person.id.toLowerCase() !== this.staffMemberId().toLowerCase()) {
           this.error.set('El profesional devuelto no coincide con el solicitado.');
           this.state.set('error');
           return;
         }
         this.selected.set(person);
         this.state.set('ready');
-        this.loadAssociations(person.id);
-        this.loadCatalog();
+        if (!this.ownAvailability) {
+          this.loadAssociations(person.id);
+          this.loadCatalog();
+        }
         this.loadWeekly();
       },
-      error: (error: unknown) => { this.error.set(professionalErrorMessage(error)); this.state.set('error'); },
+      error: (error: unknown) => { this.error.set(professionalErrorMessage(error, this.ownAvailability)); this.state.set('error'); },
     });
   }
 
@@ -177,13 +180,10 @@ export class ProfessionalDetailPage {
   }
   protected saveWeekly(): void {
     const person = this.selected();
-    if (!person || this.saving() || !this.canManage()) return;
+    if (!person || !person.isActive || person.membershipStatus !== 'Active'
+      || this.saving() || !this.canManage()) return;
     const blocks = this.weekly();
-    const sorted = [...blocks].sort((a, b) => a.dayOfWeek.localeCompare(b.dayOfWeek) || timeValue(a.startTime) - timeValue(b.startTime));
-    if (blocks.length > 100 || sorted.some((block, i) =>
-      !Number.isFinite(timeValue(block.startTime)) || !Number.isFinite(timeValue(block.endTime))
-      || timeValue(block.startTime) >= timeValue(block.endTime) || (i > 0 && sorted[i - 1].dayOfWeek === block.dayOfWeek
-        && timeValue(sorted[i - 1].endTime) > timeValue(block.startTime)))) {
+    if (!validTimeBlocks(blocks, (block) => block.dayOfWeek)) {
       this.detailError.set('Revisa los bloques: deben tener horarios válidos, no solaparse y terminar el mismo día. Máximo 100 bloques.');
       return;
     }

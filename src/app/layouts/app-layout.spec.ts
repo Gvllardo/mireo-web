@@ -60,5 +60,21 @@ describe('Navegación de profesionales', () => {
     const nav = (harness.routeNativeElement as HTMLElement).querySelector('nav')!;
     expect(nav.querySelector('a[href="/app/tenant/professionals"]')).toBeNull();
     expect(nav.textContent).not.toContain('Profesionales');
+    expect(nav.querySelector('a[href="/app/tenant/availability"]')).toBeNull();
+    expect(nav.querySelector('a[href="/app/tenant/availability/me"]')?.textContent?.trim()).toBe('Mi disponibilidad');
+  });
+
+  it.each(['Owner', 'Administrator'] as const)('permite a %s abrir disponibilidad desde el menú', async (role) => {
+    const harness = await open(role);
+    const nav = (harness.routeNativeElement as HTMLElement).querySelector('nav')!;
+    const link = nav.querySelector<HTMLAnchorElement>('a[href="/app/tenant/availability"]')!;
+    expect(link.textContent?.trim()).toBe('Disponibilidad');
+    link.click();
+    await harness.fixture.whenStable();
+    requests.expectOne((request) => request.url === `${environment.apiBaseUrl}/tenants/tenant/professionals`)
+      .flush({ items: [], page: 1, pageSize: 100, totalCount: 0 });
+    harness.detectChanges();
+    expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toContain('Disponibilidad');
+    expect(link.getAttribute('aria-current')).toBe('page');
   });
 });

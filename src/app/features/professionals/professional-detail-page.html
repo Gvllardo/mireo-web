@@ -1,11 +1,11 @@
 <section class="professionals" aria-label="Gestión de profesional">
   @if (saving()) {
     <span class="back-link" aria-disabled="true">Guardando…</span>
-  } @else {
+  } @else if (!ownAvailability) {
     <a class="back-link" [routerLink]="['/app', tenantId(), 'professionals']" [queryParams]="search() ? { q: search() } : {}">← Volver a Profesionales</a>
   }
   @if (!canManage()) {
-    <p class="notice" role="alert">Solo propietarios y administradores pueden consultar y gestionar el equipo.</p>
+    <p class="notice" role="alert">{{ ownAvailability ? 'Esta sección está disponible para profesionales.' : 'Solo propietarios y administradores pueden consultar y gestionar el equipo.' }}</p>
   } @else if (state() === 'loading') {
     <p role="status">Cargando profesional…</p>
   } @else if (state() === 'error') {
@@ -14,17 +14,20 @@
     @if (selected(); as person) {
       <section class="panel detail" aria-labelledby="detail-title">
         <div class="panel-heading">
-          <div><p class="eyebrow">GESTIÓN DEL EQUIPO</p><h1 id="detail-title">{{ person.displayName }}</h1></div>
+          <div><p class="eyebrow">{{ ownAvailability ? 'MI DISPONIBILIDAD' : 'GESTIÓN DEL EQUIPO' }}</p><h1 id="detail-title">{{ person.displayName }}</h1></div>
           <span class="status" [class.active]="person.isActive && person.membershipStatus === 'Active'">{{ person.isActive && person.membershipStatus === 'Active' ? 'Activo' : 'Inactivo' }}</span>
         </div>
+        @if (!ownAvailability) {
         <nav class="detail-nav" aria-label="Secciones del profesional">
           <button type="button" [class.active]="section() === 'general'" [attr.aria-pressed]="section() === 'general'" [disabled]="saving()" (click)="section.set('general')">General</button>
           <button type="button" [class.active]="section() === 'services'" [attr.aria-pressed]="section() === 'services'" [disabled]="saving()" (click)="section.set('services')">Servicios</button>
           <button type="button" [class.active]="section() === 'availability'" [attr.aria-pressed]="section() === 'availability'" [disabled]="saving()" (click)="section.set('availability')">Disponibilidad</button>
         </nav>
+        }
         @if (detailError()) { <p class="notice error" role="alert">{{ detailError() }}</p> }
         @if (!person.isActive || person.membershipStatus !== 'Active') { <p class="notice">El profesional está inactivo; no se pueden añadir servicios ni modificar su disponibilidad.</p> }
 
+        @if (!ownAvailability) {
         <section class="subsection" [hidden]="section() !== 'general'" aria-labelledby="general-title">
           <h2 id="general-title">General</h2>
           <p class="description">{{ person.description || 'Sin descripción.' }}</p>
@@ -47,11 +50,18 @@
             </ul>
           }
         </section>
+        }
 
         <div [hidden]="section() !== 'availability'">
         <nav class="availability-nav" aria-label="Secciones de disponibilidad">
           <span aria-current="page">Horario semanal</span>
-          <a [routerLink]="['/app', tenantId(), 'professionals', person.id, 'availability', 'exceptions']" [queryParams]="search() ? { q: search() } : {}">Excepciones</a>
+          @if (saving()) {
+            <span aria-disabled="true">Excepciones</span>
+            <span aria-disabled="true">Horarios por fecha</span>
+          } @else {
+            <a [routerLink]="ownAvailability ? ['/app', tenantId(), 'availability', 'me', 'exceptions'] : ['/app', tenantId(), 'professionals', person.id, 'availability', 'exceptions']" [queryParams]="search() ? { q: search() } : {}">Excepciones</a>
+            <a [routerLink]="ownAvailability ? ['/app', tenantId(), 'availability', 'me', 'dates'] : ['/app', tenantId(), 'professionals', person.id, 'availability', 'dates']" [queryParams]="search() ? { q: search() } : {}">Horarios por fecha</a>
+          }
         </nav>
         <section class="subsection" aria-labelledby="weekly-title">
           <h3 id="weekly-title">Disponibilidad semanal</h3>
@@ -63,10 +73,10 @@
             @if (!weekly().length) { <p>No hay bloques de atención; el profesional no tiene disponibilidad semanal.</p> }
             @for (block of weekly(); track $index; let i = $index) {
               <div class="block">
-                <label class="field">Día <select [(ngModel)]="block.dayOfWeek" [disabled]="saving()">@for (day of days; track day.value) { <option [value]="day.value">{{ day.label }}</option> }</select></label>
-                <label class="field">Inicio <input type="time" step="0.001" [(ngModel)]="block.startTime" [disabled]="saving()" /></label>
-                <label class="field">Término <input type="time" step="0.001" [(ngModel)]="block.endTime" [disabled]="saving()" /></label>
-                <button class="text-button" type="button" [disabled]="saving()" (click)="removeBlock(i)" [attr.aria-label]="'Quitar bloque ' + (i + 1)">Quitar</button>
+                <label class="field">Día <select [(ngModel)]="block.dayOfWeek" [disabled]="saving() || !person.isActive || person.membershipStatus !== 'Active'">@for (day of days; track day.value) { <option [value]="day.value">{{ day.label }}</option> }</select></label>
+                <label class="field">Inicio <input type="time" step="0.001" [(ngModel)]="block.startTime" [disabled]="saving() || !person.isActive || person.membershipStatus !== 'Active'" /></label>
+                <label class="field">Término <input type="time" step="0.001" [(ngModel)]="block.endTime" [disabled]="saving() || !person.isActive || person.membershipStatus !== 'Active'" /></label>
+                <button class="text-button" type="button" [disabled]="saving() || !person.isActive || person.membershipStatus !== 'Active'" (click)="removeBlock(i)" [attr.aria-label]="'Quitar bloque ' + (i + 1)">Quitar</button>
               </div>
             }
             <div class="actions">

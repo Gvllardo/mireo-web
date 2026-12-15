@@ -13,6 +13,8 @@ import { Skeleton } from '../../shared/loading/skeleton';
 
 const nonBlank: ValidatorFn = (control: AbstractControl): ValidationErrors | null =>
   typeof control.value === 'string' && control.value.trim() ? null : { blank: true };
+const integer: ValidatorFn = (control: AbstractControl): ValidationErrors | null =>
+  control.value == null || Number.isInteger(control.value) ? null : { integer: true };
 const optional = (value: string): string | null => value.trim() || null;
 
 @Component({
@@ -29,7 +31,7 @@ export class SettingsPage {
   private readonly contextChanged = new Subject<void>();
   private readonly fb = inject(FormBuilder).nonNullable;
   protected readonly tenantId = signal('');
-  protected readonly section = signal<'general' | 'contact' | 'hours' | 'public'>('general');
+  protected readonly section = signal<'general' | 'contact' | 'hours' | 'policies' | 'public'>('general');
   protected readonly state = signal<'loading' | 'ready' | 'error'>('loading');
   protected readonly error = signal('');
   protected readonly saving = signal(false);
@@ -52,6 +54,13 @@ export class SettingsPage {
   });
   protected readonly hours = this.fb.group({
     timeZone: ['', [Validators.required, Validators.maxLength(100), Validators.pattern(/^(?:UTC|[^\s/]+\/[^\s]+)$/)]],
+  });
+  protected readonly policies = this.fb.group({
+    bookingAdvanceLimitDays: [1, [Validators.required, integer, Validators.min(1), Validators.max(60)]],
+    pendingExpirationHours: [1, [Validators.required, integer, Validators.min(1), Validators.max(2147483647)]],
+    cancellationMinimumNoticeHours: [0, [Validators.required, integer, Validators.min(0), Validators.max(2147483647)]],
+    allowCustomerCancellation: [false],
+    allowCustomerRescheduling: [false],
   });
 
   constructor() {
@@ -82,6 +91,7 @@ export class SettingsPage {
         this.resetGeneral(config);
         this.resetContact(config);
         this.hours.reset({ timeZone: config.settings.timeZone });
+        this.resetPolicies(config);
         this.state.set('ready');
       },
       error: (error: unknown) => {
@@ -131,6 +141,16 @@ export class SettingsPage {
     this.save({ timeZone: this.hours.controls.timeZone.value }, 'hours');
   }
 
+  protected savePolicies(): void {
+    if (!this.canEdit() || this.saving()) return;
+    this.policies.markAllAsTouched();
+    if (this.policies.invalid) {
+      this.notifications.show('error', 'Revisa los campos indicados antes de guardar.');
+      return;
+    }
+    this.save(this.policies.getRawValue(), 'policies');
+  }
+
   protected setPublished(published: boolean): void {
     if (!this.canEdit() || this.saving()) return;
     this.save({ isPublished: published }, 'public');
@@ -151,7 +171,7 @@ export class SettingsPage {
     }
   }
 
-  private save(changes: Partial<UpdateBusinessConfiguration>, section: 'general' | 'contact' | 'hours' | 'public'): void {
+  private save(changes: Partial<UpdateBusinessConfiguration>, section: 'general' | 'contact' | 'hours' | 'policies' | 'public'): void {
     if (this.state() !== 'ready') return;
     const tenantId = this.tenantId();
     this.saving.set(true);
@@ -165,6 +185,7 @@ export class SettingsPage {
         if (section === 'general') this.resetGeneral(config);
         if (section === 'contact') this.resetContact(config);
         if (section === 'hours') this.hours.reset({ timeZone: config.settings.timeZone });
+        if (section === 'policies') this.resetPolicies(config);
         this.notifications.show('success', section === 'public'
           ? (config.publicProfile.isPublished ? 'Página publicada.' : 'Página despublicada.')
           : 'Configuración guardada.');
@@ -186,6 +207,17 @@ export class SettingsPage {
     this.contact.reset({
       contactEmail: profile.contactEmail ?? '',
       contactPhone: profile.contactPhone ?? '', address: profile.address ?? '',
+    });
+  }
+
+  private resetPolicies(config: BusinessConfiguration): void {
+    const settings = config.settings;
+    this.policies.reset({
+      bookingAdvanceLimitDays: settings.bookingAdvanceLimitDays,
+      pendingExpirationHours: settings.pendingExpirationHours,
+      cancellationMinimumNoticeHours: settings.cancellationMinimumNoticeHours,
+      allowCustomerCancellation: settings.allowCustomerCancellation,
+      allowCustomerRescheduling: settings.allowCustomerRescheduling,
     });
   }
 

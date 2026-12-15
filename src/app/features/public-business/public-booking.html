@@ -51,7 +51,7 @@
             <label for="booking-date">Fecha</label>
             <input #dateInput id="booking-date" type="date" [min]="minDate()" [max]="maxDate()"
               [value]="selectedDate()" (change)="changeDate(dateInput.value)" />
-            <p class="hint">Horarios en {{ options.timeZone }}.</p>
+            <p class="hint">Horarios en {{ options.timeZone }}. Puedes reservar hasta {{ options.bookingAdvanceLimitDays }} días de anticipación.</p>
             @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
             @let availability = slotState();
             @switch (availability.kind) {
@@ -130,7 +130,7 @@
                 <div><dt>Precio</dt><dd>{{ formatPrice(result.priceAtBooking, result.currencyAtBooking) }}</dd></div>
                 <div><dt>Referencia</dt><dd>{{ result.id }}</dd></div>
               </dl>
-              <p class="hint">Puedes abrir el seguimiento para consultar el estado, cancelar o solicitar otro horario.</p>
+              <p class="hint">Puedes abrir el seguimiento para consultar el estado y solicitar cambios o cancelación según las políticas del negocio.</p>
               <button class="button submit" type="button" (click)="openTracking()">Consultar y gestionar mi solicitud</button>
             </div>
           }

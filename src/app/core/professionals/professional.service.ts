@@ -47,6 +47,22 @@ export interface ExceptionResult {
   potentiallyAffectedBookingCount: number;
   potentiallyAffectedBookings: { bookingId: string; startAt: string; endAt: string }[];
 }
+export interface TimeBlock { startTime: string; endTime: string }
+export interface AvailabilityDayOverride {
+  id: string;
+  staffMemberId: string;
+  localDate: string;
+  timeZone: string;
+  blocks: (TimeBlock & { id: string })[];
+  timeWarnings: string[];
+  createdAt: string;
+}
+export interface OverrideResult {
+  override: AvailabilityDayOverride;
+  created: boolean;
+  potentiallyAffectedBookingCount: number;
+  potentiallyAffectedBookings: { bookingId: string; startAt: string; endAt: string }[];
+}
 
 @Injectable({ providedIn: 'root' })
 export class ProfessionalService {
@@ -66,6 +82,9 @@ export class ProfessionalService {
   }
   get(tenantId: string, id: string): Observable<Professional> {
     return this.http.get<Professional>(this.person(tenantId, id));
+  }
+  me(tenantId: string): Observable<Professional> {
+    return this.http.get<Professional>(`${this.professionals(tenantId)}/me`);
   }
   services(tenantId: string, id: string): Observable<ProfessionalServiceAssociation[]> {
     return this.http.get<ProfessionalServiceAssociation[]>(`${this.person(tenantId, id)}/services`);
@@ -90,6 +109,15 @@ export class ProfessionalService {
   }
   saveWeekly(tenantId: string, id: string, blocks: WeeklyBlock[]): Observable<WeeklyAvailability> {
     return this.http.put<WeeklyAvailability>(`${this.availability(tenantId, id)}/weekly`, { blocks });
+  }
+  overrides(tenantId: string, id: string, date: string): Observable<AvailabilityDayOverride[]> {
+    return allPages(this.http, `${this.availability(tenantId, id)}/overrides`, { fromDate: date, toDate: date });
+  }
+  saveOverride(tenantId: string, id: string, localDate: string, blocks: TimeBlock[]): Observable<OverrideResult> {
+    return this.http.put<OverrideResult>(`${this.availability(tenantId, id)}/overrides`, { localDate, blocks });
+  }
+  deleteOverride(tenantId: string, id: string, overrideId: string): Observable<void> {
+    return this.http.delete<void>(`${this.availability(tenantId, id)}/overrides/${encodeURIComponent(overrideId)}`);
   }
   exceptions(tenantId: string, id: string, fromAt: string, toAt: string): Observable<AvailabilityException[]> {
     return allPages(this.http, `${this.availability(tenantId, id)}/exceptions`, { fromAt, toAt });

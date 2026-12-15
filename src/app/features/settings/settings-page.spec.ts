@@ -200,6 +200,105 @@ describe('Configuración del negocio', () => {
     expect(element.querySelector<HTMLInputElement>('#settings-zone')?.value).toBe('America/Inexistente');
   });
 
+  it('carga y guarda políticas conservando los demás campos actuales y las recarga desde el servidor', async () => {
+    const harness = await open();
+    get().flush(config);
+    harness.detectChanges();
+    const element = harness.routeNativeElement as HTMLElement;
+    click(element, 'Políticas de reserva');
+    harness.detectChanges();
+    expect(element.querySelector<HTMLInputElement>('#settings-advance')?.value).toBe('30');
+    expect(element.querySelector<HTMLInputElement>('#settings-expiration')?.value).toBe('24');
+    expect(element.querySelector<HTMLInputElement>('#settings-cancellation-notice')?.value).toBe('12');
+    const cancellation = element.querySelector<HTMLInputElement>('input[formControlName="allowCustomerCancellation"]')!;
+    const changes = element.querySelector<HTMLInputElement>('input[formControlName="allowCustomerRescheduling"]')!;
+    expect(cancellation.checked).toBe(true);
+    expect(changes.checked).toBe(false);
+    input(element, 'settings-advance', '60');
+    input(element, 'settings-expiration', '48');
+    input(element, 'settings-cancellation-notice', '0');
+    cancellation.click();
+    changes.click();
+    submit(element);
+    harness.detectChanges();
+    expect(element.querySelector<HTMLFieldSetElement>('fieldset')?.disabled).toBe(true);
+    expect(element.textContent).toContain('Guardando');
+    const latest = { ...config, name: 'Cambio reciente', publicProfile: { ...config.publicProfile, logoUrl: 'https://example.com/nuevo' } };
+    get().flush(latest);
+    requests.expectOne(`${api}/auth/csrf`).flush({ requestToken: 'token' });
+    const update = put();
+    const policyValues = {
+      bookingAdvanceLimitDays: 60, pendingExpirationHours: 48, cancellationMinimumNoticeHours: 0,
+      allowCustomerCancellation: false, allowCustomerRescheduling: true,
+    };
+    expect(update.request.body).toEqual({ ...configurationRequest(latest), ...policyValues });
+    const saved = { ...latest, settings: { ...latest.settings, ...policyValues } };
+    update.flush(saved);
+    harness.detectChanges();
+    expect(notices()).toContain('Configuración guardada');
+    await harness.navigateByUrl('/negocios');
+    requests.expectOne(`${api}/tenants`).flush([]);
+    await harness.navigateByUrl('/app/tenant/settings');
+    get().flush(saved);
+    harness.detectChanges();
+    const reloaded = harness.routeNativeElement as HTMLElement;
+    click(reloaded, 'Políticas de reserva');
+    harness.detectChanges();
+    expect(reloaded.querySelector<HTMLInputElement>('#settings-advance')?.value).toBe('60');
+    expect(reloaded.querySelector<HTMLInputElement>('#settings-expiration')?.value).toBe('48');
+    expect(reloaded.querySelector<HTMLInputElement>('#settings-cancellation-notice')?.value).toBe('0');
+    expect(reloaded.querySelector<HTMLInputElement>('input[formControlName="allowCustomerCancellation"]')?.checked).toBe(false);
+    expect(reloaded.querySelector<HTMLInputElement>('input[formControlName="allowCustomerRescheduling"]')?.checked).toBe(true);
+  });
+
+  it('valida enteros y límites de las políticas sin enviar solicitudes', async () => {
+    const harness = await open();
+    get().flush(config);
+    harness.detectChanges();
+    const element = harness.routeNativeElement as HTMLElement;
+    click(element, 'Políticas de reserva');
+    harness.detectChanges();
+    for (const [id, value] of [
+      ['settings-advance', ''], ['settings-advance', '0'], ['settings-advance', '61'],
+      ['settings-advance', '1.5'], ['settings-expiration', '0'], ['settings-expiration', '2147483648'],
+      ['settings-expiration', '2.5'], ['settings-cancellation-notice', '-1'],
+      ['settings-cancellation-notice', '2147483648'], ['settings-cancellation-notice', '0.5'],
+    ]) {
+      input(element, id, value);
+      submit(element);
+      harness.detectChanges();
+      expect(element.querySelector<HTMLInputElement>(`#${id}`)?.getAttribute('aria-invalid')).toBe('true');
+      requests.expectNone(url);
+      input(element, id, id === 'settings-cancellation-notice' ? '0' : '1');
+    }
+    submit(element);
+    get().flush(config);
+    requests.expectOne(`${api}/auth/csrf`).flush({ requestToken: 'token' });
+    const update = put();
+    expect(update.request.body.bookingAdvanceLimitDays).toBe(1);
+    expect(update.request.body.pendingExpirationHours).toBe(1);
+    expect(update.request.body.cancellationMinimumNoticeHours).toBe(0);
+    update.flush(config);
+  });
+
+  it('conserva los valores editados cuando el servidor rechaza políticas', async () => {
+    const harness = await open();
+    get().flush(config);
+    harness.detectChanges();
+    const element = harness.routeNativeElement as HTMLElement;
+    click(element, 'Políticas de reserva');
+    harness.detectChanges();
+    input(element, 'settings-advance', '20');
+    submit(element);
+    get().flush(config);
+    requests.expectOne(`${api}/auth/csrf`).flush({ requestToken: 'token' });
+    put().flush(null, { status: 503, statusText: 'Unavailable' });
+    harness.detectChanges();
+    expect(notices()).toContain('resultado podría ser incierto');
+    expect(element.querySelector<HTMLInputElement>('#settings-advance')?.value).toBe('20');
+    expect(element.querySelector<HTMLFieldSetElement>('fieldset')?.disabled).toBe(false);
+  });
+
   it('Administrator consulta sin opciones de modificación', async () => {
     const harness = await open('Administrator');
     get().flush(config);
@@ -211,6 +310,13 @@ describe('Configuración del negocio', () => {
     click(element, 'Página pública');
     harness.detectChanges();
     expect(element.textContent).not.toContain('Publicar página');
+    click(element, 'Políticas de reserva');
+    harness.detectChanges();
+    expect(element.querySelector<HTMLInputElement>('#settings-advance')?.value).toBe('30');
+    expect(element.querySelector<HTMLInputElement>('input[formControlName="allowCustomerCancellation"]')?.checked).toBe(true);
+    expect(element.querySelector<HTMLFieldSetElement>('fieldset')?.disabled).toBe(true);
+    expect(element.querySelector('button[type="submit"]')).toBeNull();
+    submit(element);
     requests.expectNone(url);
   });
 

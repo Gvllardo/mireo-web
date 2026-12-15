@@ -6,7 +6,7 @@ import { ActivatedRoute, NavigationEnd, Router, RouterLink } from '@angular/rout
 import { distinctUntilChanged, filter, finalize, map, startWith, Subject, takeUntil } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { NotificationService } from '../../core/notifications/notification.service';
-import { AvailabilityException, ExceptionRequest, ExceptionType, Professional, ProfessionalService } from '../../core/professionals/professional.service';
+import { AvailabilityException, ExceptionRequest, ExceptionResult, ExceptionType, Professional, ProfessionalService } from '../../core/professionals/professional.service';
 import { professionalErrorMessage } from './professional-errors';
 
 type State = 'loading' | 'ready' | 'error';
@@ -26,18 +26,20 @@ export class ProfessionalExceptionsPage {
   private readonly contextChanged = new Subject<void>();
   private readonly reloaded = new Subject<void>();
 
+  protected readonly ownAvailability = this.route.snapshot.data['ownAvailability'] === true;
   protected readonly tenantId = signal('');
   protected readonly staffId = signal('');
   protected readonly search = signal('');
   protected readonly canManage = computed(() => this.auth.memberships().some((m) =>
     m.tenantId.toLowerCase() === this.tenantId().toLowerCase() && m.status === 'Active'
-      && (m.role === 'Owner' || m.role === 'Administrator')));
+      && (this.ownAvailability ? m.role === 'Professional' : (m.role === 'Owner' || m.role === 'Administrator'))));
   protected readonly person = signal<Professional | null>(null);
   protected readonly state = signal<State>('loading');
   protected readonly error = signal('');
   protected readonly exceptionsState = signal<State>('loading');
   protected readonly exceptionsError = signal('');
   protected readonly exceptions = signal<AvailabilityException[]>([]);
+  protected readonly result = signal<ExceptionResult | null>(null);
   protected readonly saving = signal(false);
   protected readonly confirmingDelete = signal<string | null>(null);
   protected readonly mode = signal<'list' | 'form'>('list');
@@ -56,7 +58,7 @@ export class ProfessionalExceptionsPage {
     this.router.events.pipe(
       filter((event): event is NavigationEnd => event instanceof NavigationEnd),
       startWith(null),
-      map(() => ({ tenantId: this.route.parent!.snapshot.paramMap.get('tenantId'), staffId: this.route.snapshot.paramMap.get('staffMemberId') })),
+      map(() => ({ tenantId: this.route.parent!.snapshot.paramMap.get('tenantId'), staffId: this.ownAvailability ? 'me' : this.route.snapshot.paramMap.get('staffMemberId') })),
       filter((ids): ids is { tenantId: string; staffId: string } => !!ids.tenantId && !!ids.staffId),
       distinctUntilChanged((a, b) => a.tenantId === b.tenantId && a.staffId === b.staffId),
       takeUntilDestroyed(),
@@ -65,6 +67,7 @@ export class ProfessionalExceptionsPage {
       this.tenantId.set(tenantId);
       this.staffId.set(staffId);
       this.person.set(null);
+      this.result.set(null);
       this.mode.set('list');
       this.confirmingDelete.set(null);
       this.formError.set('');
@@ -80,20 +83,24 @@ export class ProfessionalExceptionsPage {
     if (!this.canManage()) return;
     this.state.set('loading');
     this.error.set('');
-    this.api.get(this.tenantId(), this.staffId()).pipe(
+    const request = this.ownAvailability
+      ? this.api.me(this.tenantId())
+      : this.api.get(this.tenantId(), this.staffId());
+    request.pipe(
       takeUntil(this.contextChanged), takeUntilDestroyed(this.destroyRef),
     ).subscribe({
       next: (person) => {
-        if (person.id.toLowerCase() !== this.staffId().toLowerCase()) {
+        if (!this.ownAvailability && person.id.toLowerCase() !== this.staffId().toLowerCase()) {
           this.error.set('El profesional devuelto no coincide con el solicitado.');
           this.state.set('error');
           return;
         }
+        this.staffId.set(person.id);
         this.person.set(person);
         this.state.set('ready');
         this.loadExceptions();
       },
-      error: (error: unknown) => { this.error.set(professionalErrorMessage(error)); this.state.set('error'); },
+      error: (error: unknown) => { this.error.set(professionalErrorMessage(error, this.ownAvailability)); this.state.set('error'); },
     });
   }
 
@@ -125,6 +132,7 @@ export class ProfessionalExceptionsPage {
     this.endAt = item ? new Date(item.endAt).toISOString().slice(0, 23) : '';
     this.reason = item?.reason ?? '';
     this.formError.set('');
+    this.result.set(null);
     this.mode.set('form');
   }
 
@@ -153,6 +161,7 @@ export class ProfessionalExceptionsPage {
     ).subscribe({
       next: (result) => {
         this.mode.set('list');
+        this.result.set(result);
         this.loadExceptions();
         const count = result.potentiallyAffectedBookingCount;
         this.notifications.show(count ? 'warning' : 'success',
@@ -171,6 +180,7 @@ export class ProfessionalExceptionsPage {
     ).subscribe({
       next: () => {
         this.confirmingDelete.set(null);
+        this.result.set(null);
         this.loadExceptions();
         this.notifications.show('success', 'Excepción eliminada. No se modificó ninguna reserva.');
       },

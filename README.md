@@ -13,13 +13,20 @@ del negocio y `/app/:tenantId/bookings` su agenda y reservas reales.
 ### Configuración del negocio
 
 `/app/:tenantId/settings` consulta `GET /tenants/{id}/configuration`. Owner puede
-guardar datos públicos, contacto, slug, zona horaria y publicación mediante
+guardar datos públicos, contacto, slug, zona horaria, políticas de reserva y publicación mediante
 `PUT` en la misma ruta; Administrator solo puede consultar y Professional no
 tiene acceso. La API valida el contexto y los permisos. Cada actualización
 reemplaza la configuración completa: el cliente consulta la versión más reciente
 antes de guardar y conserva los campos no editados. Sin control de concurrencia
 en la API aún es posible sobrescribir cambios realizados entre la lectura y el PUT.
 Ante un fallo de red al guardar, recarga antes de reintentar.
+
+Las políticas incluyen anticipación máxima (1–60 días), expiración de solicitudes
+pendientes, permiso de cancelación y su plazo mínimo para reservas confirmadas,
+y permiso de solicitudes de cambio de horario o datos de contacto. El backend
+aplica estas reglas; la página pública muestra la anticipación efectiva y el
+seguimiento informa los rechazos que devuelve la API. El contrato público no
+expone por adelantado las demás políticas.
 
 La categoría no se puede modificar porque el contrato de actualización no la
 incluye. No existe un endpoint de disponibilidad de slug: su unicidad se valida
@@ -50,11 +57,21 @@ profesionales y abrir la gestión individual en
 `/app/:tenantId/professionals/:staffMemberId`, donde pueden asociar servicios y
 configurar bloques semanales y excepciones. El filtro del listado se conserva en
 el parámetro `q` de la URL al navegar y volver.
-Dentro de Disponibilidad, el horario semanal y las excepciones están separados.
+La navegación incluye `/app/:tenantId/availability`, que permite seleccionar un
+profesional y abrir su disponibilidad. Dentro de Disponibilidad, el horario
+semanal, las fechas especiales y las excepciones están separados.
 Las excepciones tienen acceso directo en
 `/app/:tenantId/professionals/:staffMemberId/availability/exceptions`: permiten
 consultar por rango UTC y crear, editar o eliminar entradas. Cada consulta admite
 un rango máximo de 366 días.
+En `/app/:tenantId/professionals/:staffMemberId/availability/dates` se selecciona
+una fecha en la zona horaria del negocio y se crea o reemplaza su horario base.
+Sin bloques se cierra el horario base, aunque una excepción de disponibilidad
+adicional puede abrirlo; los bloqueos siguen aplicándose. Al eliminar el horario
+especial vuelve a regir el semanal. La API advierte sobre horas ambiguas y
+reservas potencialmente afectadas después de guardar; devuelve hasta 50 reservas.
+No existe una vista previa del impacto antes de guardar. La pantalla inicia con
+la fecha del dispositivo en la zona del negocio y consulta una fecha a la vez.
 El directorio y las excepciones recorren todas las páginas; el directorio consulta
 además los servicios de cada profesional, lo que puede ser costoso para equipos
 grandes. La API sigue validando los permisos y el negocio activo.
@@ -65,7 +82,9 @@ Las rutas, bajo `/tenants/{id}`, son `GET /professionals`, `GET` y `POST
 `PUT` y `DELETE /professionals/{staffId}/services/{serviceId}`, `GET` y `PUT
 /professionals/{staffId}/availability/weekly`, y `GET`, `POST`, `PUT` y
 `DELETE` en `/professionals/{staffId}/availability/exceptions` (las dos
-últimas operaciones usan `/{exceptionId}`). La invitación solo confirma que el
+últimas operaciones usan `/{exceptionId}`). Los horarios por fecha utilizan `GET`
+y `PUT /professionals/{staffId}/availability/overrides` y `DELETE` con
+`/{overrideId}`. La invitación solo confirma que el
 correo se puso en cola, no su entrega. Un error de red durante una mutación
 deja el resultado incierto: revisar los datos antes de reintentar.
 
@@ -75,10 +94,21 @@ de excepciones usan UTC explícitamente. Los cambios pueden afectar reservas
 existentes, pero no las cancelan ni modifican. Para bloqueos la API comunica la
 cantidad de reservas potencialmente afectadas después de guardar.
 
-El backend permite a Professional gestionar su propia disponibilidad, pero la
-sesión no devuelve su identificador de perfil y el directorio requiere permisos
-de administrador. Hasta disponer de una consulta segura del perfil propio, esta
-pantalla no ofrece esa gestión a profesionales.
+#### Disponibilidad propia
+
+Professional accede desde el menú a `/app/:tenantId/availability/me`, con
+horarios semanales, excepciones, disponibilidad adicional y horarios por fecha.
+La interfaz consulta `GET /tenants/{tenantId}/professionals/me`: el servidor
+resuelve el perfil a partir de la sesión y la membership activa, sin aceptar un
+identificador de perfil como identidad. Si el perfil no existe, la pantalla
+informa el problema y permite reintentar; si está inactivo, se muestra en modo
+de consulta. Las operaciones de disponibilidad usan el identificador devuelto y
+el backend verifica nuevamente su pertenencia en cada solicitud. Las rutas
+administrativas y el directorio permanecen reservados a Owner y Administrator.
+
+Los cambios semanales no devuelven un listado de reservas afectadas; la interfaz
+solo solicita revisarlas. Los bloqueos y horarios por fecha informan el impacto
+después de guardar, no antes; se muestran hasta 50 reservas potencialmente afectadas.
 
 ### Página pública y reservas
 
@@ -115,9 +145,10 @@ cancelar cuando las reglas del negocio lo permiten y solicitar otro horario.
 El horario original sigue vigente hasta que el negocio aprueba el cambio. Los
 tokens inválidos, expirados o revocados no revelan información de la reserva.
 Los tokens solo permanecen en memoria mientras la pestaña está abierta; el
-cliente puede copiar voluntariamente el enlace seguro para conservarlo. El
-worker de correo del backend aún no entrega notificaciones de reserva, por lo
-que no se promete un correo de seguimiento.
+cliente puede copiar voluntariamente el enlace seguro para conservarlo. La API
+encola el correo de seguimiento y otras notificaciones de reserva en Outbox;
+su entrega depende del worker y de la configuración SMTP y no es inmediata ni
+garantiza una sola entrega.
 
 La agenda ofrece vistas diaria y semanal, navegación, filtros locales por fecha,
 estado y profesional, detalle y solicitudes de cambio. Owner y Administrator
@@ -212,9 +243,12 @@ IANA a `POST /tenants`. Los errores de slug duplicado conservan el formulario y
 permiten corregirlo. La API persiste la categoría nullable para no asignar
 valores arbitrarios a negocios existentes.
 
-La API solo encola la notificación de registro: no se encontró un despachador de
-correo en su código fuente. Para recibir enlaces reales hace falta procesar esa
-cola mediante un servicio de entrega. No hay endpoint de recuperación de contraseña.
+La API encola confirmaciones de correo, invitaciones, notificaciones de reservas
+y cambios, y recordatorios mediante Outbox. Un worker las despacha por SMTP,
+con reintentos y supresión de eventos obsoletos. En desarrollo puede utilizar
+Mailpit; la configuración, requisitos de producción y limitaciones operativas se
+detallan en el README de `mireo-api`. El correo no constituye confirmación de
+entrega y puede duplicarse. No hay endpoint de recuperación de contraseña.
 Para desarrollo, el backend admite por defecto el origen `http://localhost:4200`;
 otros orígenes requieren configurar CORS y `Email:FrontendBaseUrl` en el backend.
 En producción, las cookies y CORS deben configurarse para el origen real.
@@ -266,15 +300,19 @@ To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use th
 ng test
 ```
 
-## Running end-to-end tests
+## Validación de extremo a extremo
 
-For end-to-end (e2e) testing, run:
+El proyecto no tiene una suite E2E ni un comando `ng e2e` configurados. Para la
+Fase 10.4 se ejercitaron los recorridos de disponibilidad con Playwright desde
+un navegador, Angular y API reales, y una base PostgreSQL aislada con datos
+temporales. No se simuló HTTP; esta ejecución interactiva no es una suite
+versionada ni sustituye las pruebas unitarias.
 
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
+Playwright es una opción para automatizar estos recorridos en el repositorio,
+pero requeriría agregar y mantener `@playwright/test`, navegadores y fixtures
+aislados para cuentas, reservas y limpieza. No se agregó esa dependencia para
+la validación puntual. Nunca ejecutar fixtures destructivos contra datos de
+producción o una base compartida con datos que deban conservarse.
 
 ## Additional Resources
 

@@ -1,0 +1,31 @@
+<section class="professionals" aria-labelledby="availability-title">
+  <header>
+    <p class="eyebrow">ORGANIZA TU AGENDA</p>
+    <h1 id="availability-title">Disponibilidad</h1>
+    <p class="intro">Selecciona un profesional para gestionar su horario semanal, fechas especiales y excepciones.</p>
+  </header>
+  @if (!canManage()) {
+    <p class="notice" role="alert">Solo propietarios y administradores pueden consultar y gestionar el equipo.</p>
+  } @else {
+    <section class="panel" aria-labelledby="availability-team">
+      <h2 id="availability-team">Profesionales</h2>
+      @if (state() === 'loading') { <p role="status">Cargando profesionales…</p> }
+      @else if (state() === 'error') {
+        <p role="alert">No pudimos cargar los profesionales. {{ error() }}</p>
+        <button class="secondary" type="button" (click)="load()">Intentar de nuevo</button>
+      } @else if (!people().length) {
+        <p class="empty">Todavía no hay profesionales. Invita a alguien para comenzar.</p>
+        <a [routerLink]="['/app', tenantId(), 'professionals']">Ir a Profesionales</a>
+      } @else {
+        <ul class="rows">
+          @for (person of people(); track person.id) {
+            <li>
+              <div><strong>{{ person.displayName }}</strong><p>{{ person.isActive && person.membershipStatus === 'Active' ? 'Activo' : 'Inactivo · Solo consulta' }}</p></div>
+              <a class="secondary manage-link" [routerLink]="['/app', tenantId(), 'professionals', person.id]" [queryParams]="{ section: 'availability' }" [attr.aria-label]="'Ver disponibilidad de ' + person.displayName">Ver disponibilidad</a>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+  }
+</section>

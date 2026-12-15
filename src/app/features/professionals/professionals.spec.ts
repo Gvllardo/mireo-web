@@ -172,6 +172,147 @@ describe('Gestión de profesionales', () => {
     requests.expectNone((req) => req.url === `${base}/professionals`);
   });
 
+  it.each(['one', 'otro'])('no consulta disponibilidad al abrir el perfil %s como Professional', async (id) => {
+    const harness = await open('Professional', `/app/tenant/professionals/${id}?section=availability`);
+    expect(harness.routeNativeElement?.textContent).toContain('Solo propietarios y administradores');
+    requests.expectNone((req) => req.url.startsWith(`${base}/professionals/`));
+  });
+
+  it('carga el perfil propio desde la sesión y guarda y vuelve a consultar la semana', async () => {
+    const harness = await open('Professional', '/app/tenant/availability/me?staffMemberId=otro');
+    expect(harness.routeNativeElement?.textContent).toContain('Cargando profesional');
+    get(`${base}/professionals/me`).flush(person);
+    get(`${base}/professionals/one/availability/weekly`).flush({ staffMemberId: 'one', timeZone: 'UTC', blocks: [] });
+    harness.detectChanges();
+    const element = harness.routeNativeElement as HTMLElement;
+    expect(element.textContent).toContain('No hay bloques de atención');
+    expect(element.querySelector('.detail-nav')).toBeNull();
+    requests.expectNone(`${base}/professionals/one/services`);
+    click(element, 'Añadir bloque');
+    harness.detectChanges();
+    const times = element.querySelectorAll<HTMLInputElement>('.block input[type=time]');
+    times[0].value = '09:00'; times[0].dispatchEvent(new Event('input'));
+    times[1].value = '12:00'; times[1].dispatchEvent(new Event('input'));
+    click(element, 'Guardar semana');
+    csrf();
+    const denied = requests.expectOne(`${base}/professionals/one/availability/weekly`);
+    denied.flush(null, { status: 403, statusText: 'Forbidden' });
+    harness.detectChanges();
+    expect(notices()).toContain('No tienes permisos');
+    click(element, 'Guardar semana');
+    const save = requests.expectOne(`${base}/professionals/one/availability/weekly`);
+    expect(save.request.body.blocks).toEqual([{ dayOfWeek: 'Monday', startTime: '09:00', endTime: '12:00' }]);
+    save.flush({ staffMemberId: 'one', timeZone: 'UTC', blocks: [] });
+    get(`${base}/professionals/one/availability/weekly`).flush({
+      staffMemberId: 'one', timeZone: 'UTC',
+      blocks: [{ id: 'block', dayOfWeek: 'Monday', startTime: '09:00:00', endTime: '12:00:00' }],
+    });
+    harness.detectChanges();
+    expect(element.querySelectorAll('.block').length).toBe(1);
+    expect(notices()).toContain('Disponibilidad semanal guardada');
+    expect(element.querySelector<HTMLAnchorElement>('.availability-nav a')?.getAttribute('href'))
+      .toBe('/app/tenant/availability/me/exceptions');
+  });
+
+  it('informa si no existe el perfil propio y permite reintentar', async () => {
+    const harness = await open('Professional', '/app/tenant/availability/me');
+    get(`${base}/professionals/me`).flush(null, { status: 404, statusText: 'Not Found' });
+    harness.detectChanges();
+    const element = harness.routeNativeElement as HTMLElement;
+    expect(element.textContent).toContain('No encontramos tu perfil profesional');
+    requests.expectNone((req) => req.url.includes('/availability/weekly'));
+    click(element, 'Intentar de nuevo');
+    get(`${base}/professionals/me`).flush(null, { status: 403, statusText: 'Forbidden' });
+    harness.detectChanges();
+    expect(element.textContent).toContain('No tienes permisos');
+  });
+
+  it('muestra la semana en modo de consulta si el perfil propio está inactivo', async () => {
+    const harness = await open('Professional', '/app/tenant/availability/me');
+    get(`${base}/professionals/me`).flush({ ...person, isActive: false });
+    get(`${base}/professionals/one/availability/weekly`).flush({ staffMemberId: 'one', timeZone: 'UTC',
+      blocks: [{ id: 'block', dayOfWeek: 'Monday', startTime: '09:00:00', endTime: '12:00:00' }] });
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    const element = harness.routeNativeElement as HTMLElement;
+    expect(element.querySelector<HTMLSelectElement>('.block select')?.disabled).toBe(true);
+    expect(element.querySelector<HTMLInputElement>('.block input')?.disabled).toBe(true);
+    expect([...element.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Guardar semana')?.disabled).toBe(true);
+  });
+
+  it('bloquea la pantalla propia para administradores sin consultar el perfil', async () => {
+    const harness = await open('Owner', '/app/tenant/availability/me');
+    expect(harness.routeNativeElement?.textContent).toContain('disponible para profesionales');
+    requests.expectNone((req) => req.url.startsWith(`${base}/professionals`));
+  });
+
+  it('gestiona excepciones propias y muestra las reservas afectadas', async () => {
+    const harness = await open('Professional', '/app/tenant/availability/me/exceptions');
+    get(`${base}/professionals/me`).flush(person);
+    get(`${base}/professionals/one/availability/exceptions`).flush(page([]));
+    harness.detectChanges();
+    const element = harness.routeNativeElement as HTMLElement;
+    click(element, 'Nueva excepción');
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+    input(element, '[name=start]', '2026-12-15T12:30');
+    input(element, '[name=end]', '2026-12-15T13:30');
+    click(element, 'Guardar excepción');
+    csrf();
+    const create = requests.expectOne(`${base}/professionals/one/availability/exceptions`);
+    expect(create.request.body.type).toBe('Block');
+    create.flush({ exception, potentiallyAffectedBookingCount: 1, potentiallyAffectedBookings: [
+      { bookingId: 'booking', startAt: '2026-12-15T12:30:00Z', endAt: '2026-12-15T13:00:00Z' },
+    ] });
+    get(`${base}/professionals/one/availability/exceptions`).flush(page([exception]));
+    harness.detectChanges();
+    expect(element.textContent).toContain('Reservas potencialmente afectadas: 1');
+    expect(element.textContent).toContain('15/12/2026 12:30');
+    click(element, 'Editar');
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+    input(element, '[name=type]', 'AdditionalAvailability');
+    click(element, 'Guardar excepción');
+    const update = requests.expectOne(`${base}/professionals/one/availability/exceptions/exception`);
+    expect(update.request.method).toBe('PUT');
+    expect(update.request.body.type).toBe('AdditionalAvailability');
+    const additional = { ...exception, type: 'AdditionalAvailability' };
+    update.flush({ exception: additional, potentiallyAffectedBookingCount: 0, potentiallyAffectedBookings: [] });
+    get(`${base}/professionals/one/availability/exceptions`).flush(page([additional]));
+    harness.detectChanges();
+    expect(element.textContent).toContain('Disponibilidad adicional');
+    click(element, 'Eliminar');
+    harness.detectChanges();
+    click(element, 'Confirmar eliminación');
+    const remove = requests.expectOne(`${base}/professionals/one/availability/exceptions/exception`);
+    expect(remove.request.method).toBe('DELETE');
+    remove.flush(null, { status: 204, statusText: 'No Content' });
+    get(`${base}/professionals/one/availability/exceptions`).flush(page([]));
+    harness.detectChanges();
+    expect(element.textContent).toContain('No hay excepciones');
+  });
+
+  it('permite consultar y guardar horarios propios por fecha', async () => {
+    const harness = await open('Professional', '/app/tenant/availability/me/dates');
+    get(`${base}/professionals/me`).flush(person);
+    get(`${base}/professionals/one/availability/weekly`).flush({ staffMemberId: 'one', timeZone: 'UTC', blocks: [] });
+    get(`${base}/professionals/one/availability/overrides`).flush(page([]));
+    harness.detectChanges();
+    const element = harness.routeNativeElement as HTMLElement;
+    click(element, 'Guardar fecha');
+    csrf();
+    const request = requests.expectOne(`${base}/professionals/one/availability/overrides`);
+    const date = request.request.body.localDate;
+    request.flush({ override: { id: 'closed', staffMemberId: 'one', localDate: date, timeZone: 'UTC',
+      blocks: [], timeWarnings: [], createdAt: '' }, created: true,
+      potentiallyAffectedBookingCount: 0, potentiallyAffectedBookings: [] });
+    harness.detectChanges();
+    expect(element.textContent).toContain('horario base cerrado');
+    expect(element.querySelector<HTMLAnchorElement>('.back-link')?.getAttribute('href'))
+      .toBe('/app/tenant/availability/me');
+  });
+
   it('confirma el reenvío, evita duplicados, muestra errores y actualiza la expiración', async () => {
     const harness = await open();
     get(`${base}/professionals`).flush(page([]));
@@ -498,5 +639,134 @@ describe('Gestión de profesionales', () => {
     harness.detectChanges();
     expect(notices()).toContain('No tienes permisos');
     expect(element.textContent).toContain('No asociado');
+  });
+
+  it('muestra la entrada de disponibilidad y enlaza al horario de cada profesional', async () => {
+    const harness = await open('Owner', '/app/tenant/availability');
+    get(`${base}/professionals`).flush(page([person, { ...person, id: 'two', isActive: false }]));
+    harness.detectChanges();
+    const element = harness.routeNativeElement as HTMLElement;
+    expect(element.textContent).toContain('Inactivo · Solo consulta');
+    expect(element.querySelector<HTMLAnchorElement>('.manage-link')?.getAttribute('href'))
+      .toBe('/app/tenant/professionals/one?section=availability');
+  });
+
+  it('no consulta profesionales desde disponibilidad para un rol no administrador', async () => {
+    const harness = await open('Professional', '/app/tenant/availability');
+    expect(harness.routeNativeElement?.textContent).toContain('Solo propietarios y administradores');
+    requests.expectNone((req) => req.url === `${base}/professionals`);
+  });
+
+  it('gestiona un horario por fecha, muestra reservas afectadas y permite restaurar la semana', async () => {
+    const harness = await open('Owner', '/app/tenant/professionals/one/availability/dates');
+    get(`${base}/professionals/one`).flush(person);
+    get(`${base}/professionals/one/availability/weekly`).flush({ staffMemberId: 'one', timeZone: 'UTC', blocks: [] });
+    const initialRequest = get(`${base}/professionals/one/availability/overrides`);
+    expect(initialRequest.request.params.get('fromDate')).toBe(initialRequest.request.params.get('toDate'));
+    initialRequest.flush(page([]));
+    harness.detectChanges();
+    const element = harness.routeNativeElement as HTMLElement;
+    expect(element.textContent).toContain('se aplica el horario semanal');
+    input(element, 'input[type=date]', '2026-12-15');
+    const dateRequest = get(`${base}/professionals/one/availability/overrides`);
+    expect(dateRequest.request.params.get('fromDate')).toBe('2026-12-15');
+    dateRequest.flush(page([]));
+    harness.detectChanges();
+    click(element, 'Añadir bloque');
+    harness.detectChanges();
+    input(element, '.block input[type=time]:first-of-type', '09:00');
+    const times = element.querySelectorAll<HTMLInputElement>('.block input[type=time]');
+    times[1].value = '08:00';
+    times[1].dispatchEvent(new Event('input'));
+    click(element, 'Guardar fecha');
+    harness.detectChanges();
+    expect(element.textContent).toContain('no solaparse');
+    times[1].value = '17:00';
+    times[1].dispatchEvent(new Event('input'));
+    click(element, 'Guardar fecha');
+    csrf();
+    const save = requests.expectOne(`${base}/professionals/one/availability/overrides`);
+    harness.detectChanges();
+    expect(element.querySelectorAll('.availability-nav a').length).toBe(0);
+    expect(save.request.method).toBe('PUT');
+    expect(save.request.body).toEqual({ localDate: '2026-12-15', blocks: [{ startTime: '09:00', endTime: '17:00' }] });
+    const savedOverride = { id: 'date', staffMemberId: 'one', localDate: '2026-12-15', timeZone: 'UTC',
+      blocks: [{ id: 'block', startTime: '09:00:00', endTime: '17:00:00' }], timeWarnings: ['hora ambigua'], createdAt: '' };
+    save.flush({ override: savedOverride, created: true, potentiallyAffectedBookingCount: 2,
+      potentiallyAffectedBookings: [{ bookingId: 'booking', startAt: '2026-12-15T12:00:00Z', endAt: '2026-12-15T13:00:00Z' }] });
+    harness.detectChanges();
+    expect(element.textContent).toContain('Reservas potencialmente afectadas: 2');
+    expect(element.textContent).toContain('Se muestran solo las primeras 1 reservas');
+    expect(element.textContent).toContain('hora ambigua');
+    click(element, 'Volver al horario semanal');
+    harness.detectChanges();
+    requests.expectNone(`${base}/professionals/one/availability/overrides/date`);
+    click(element, 'Confirmar eliminación');
+    const remove = requests.expectOne(`${base}/professionals/one/availability/overrides/date`);
+    expect(remove.request.method).toBe('DELETE');
+    remove.flush(null, { status: 204, statusText: 'No Content' });
+    harness.detectChanges();
+    expect(element.textContent).toContain('se aplica el horario semanal');
+  });
+
+  it('guarda el cierre de un día y comunica errores de zona horaria', async () => {
+    const harness = await open('Administrator', '/app/tenant/professionals/one/availability/dates');
+    get(`${base}/professionals/one`).flush(person);
+    get(`${base}/professionals/one/availability/weekly`).flush({ staffMemberId: 'one', timeZone: 'UTC', blocks: [] });
+    get(`${base}/professionals/one/availability/overrides`).flush(page([]));
+    harness.detectChanges();
+    const element = harness.routeNativeElement as HTMLElement;
+    click(element, 'Guardar fecha');
+    csrf();
+    const save = requests.expectOne(`${base}/professionals/one/availability/overrides`);
+    expect(save.request.body.blocks).toEqual([]);
+    save.flush({ code: 'availability_time_does_not_exist' }, { status: 400, statusText: 'Bad Request' });
+    harness.detectChanges();
+    expect(element.textContent).toContain('Una hora no existe');
+    click(element, 'Guardar fecha');
+    const date = (element.querySelector('input[type=date]') as HTMLInputElement).value;
+    requests.expectOne(`${base}/professionals/one/availability/overrides`).flush({
+      override: { id: 'closed', staffMemberId: 'one', localDate: date, timeZone: 'UTC', blocks: [], timeWarnings: [], createdAt: '' },
+      created: true, potentiallyAffectedBookingCount: 0, potentiallyAffectedBookings: [],
+    });
+    harness.detectChanges();
+    expect(element.textContent).toContain('horario base cerrado');
+  });
+
+  it('bloquea cambios por fecha para profesionales inactivos y no consulta sin permiso', async () => {
+    const harness = await open('Owner', '/app/tenant/professionals/one/availability/dates');
+    get(`${base}/professionals/one`).flush({ ...person, isActive: false });
+    get(`${base}/professionals/one/availability/weekly`).flush({ staffMemberId: 'one', timeZone: 'UTC', blocks: [] });
+    get(`${base}/professionals/one/availability/overrides`).flush(page([]));
+    harness.detectChanges();
+    const element = harness.routeNativeElement as HTMLElement;
+    expect([...element.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Guardar fecha')?.disabled).toBe(true);
+    expect(element.textContent).toContain('no se puede modificar');
+  });
+
+  it('permite reintentar la fecha y cancela consultas anteriores al seleccionar otra', async () => {
+    const harness = await open('Owner', '/app/tenant/professionals/one/availability/dates');
+    get(`${base}/professionals/one`).flush(person);
+    get(`${base}/professionals/one/availability/weekly`).flush({ staffMemberId: 'one', timeZone: 'UTC', blocks: [] });
+    get(`${base}/professionals/one/availability/overrides`).flush(null, { status: 503, statusText: 'Unavailable' });
+    harness.detectChanges();
+    const element = harness.routeNativeElement as HTMLElement;
+    expect(element.textContent).toContain('No pudimos consultar la fecha');
+    click(element, 'Reintentar fecha');
+    const previous = get(`${base}/professionals/one/availability/overrides`);
+    input(element, 'input[type=date]', '2026-12-25');
+    expect(previous.cancelled).toBe(true);
+    const next = get(`${base}/professionals/one/availability/overrides`);
+    expect(next.request.params.get('fromDate')).toBe('2026-12-25');
+    next.flush(page([{ id: 'existing', staffMemberId: 'one', localDate: '2026-12-25',
+      timeZone: 'UTC', blocks: [], timeWarnings: [], createdAt: '' }]));
+    harness.detectChanges();
+    expect(element.textContent).toContain('horario base cerrado');
+  });
+
+  it('no consulta horarios por fecha como Professional', async () => {
+    const harness = await open('Professional', '/app/tenant/professionals/one/availability/dates');
+    expect(harness.routeNativeElement?.textContent).toContain('Solo propietarios y administradores');
+    requests.expectNone((req) => req.url.startsWith(`${base}/professionals`));
   });
 });

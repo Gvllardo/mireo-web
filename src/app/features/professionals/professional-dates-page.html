@@ -1,0 +1,85 @@
+<section class="professionals" aria-label="Horarios por fecha">
+  @if (saving()) {
+    <span class="back-link" aria-disabled="true">Guardando…</span>
+  } @else {
+    <a class="back-link" [routerLink]="ownAvailability ? ['/app', tenantId(), 'availability', 'me'] : ['/app', tenantId(), 'professionals', staffId()]" [queryParams]="ownAvailability ? {} : { section: 'availability', q: search() || null }">← Volver a la disponibilidad</a>
+  }
+  @if (!canManage()) {
+    <p class="notice" role="alert">{{ ownAvailability ? 'Esta sección está disponible para profesionales.' : 'Solo propietarios y administradores pueden consultar y gestionar el equipo.' }}</p>
+  } @else if (state() === 'loading') {
+    <p role="status">Cargando profesional y zona horaria…</p>
+  } @else if (state() === 'error') {
+    <div class="panel" role="alert"><p>No pudimos cargar la disponibilidad. {{ error() }}</p><button class="secondary" type="button" (click)="loadPerson()">Intentar de nuevo</button></div>
+  } @else if (person(); as professional) {
+    <section class="panel" aria-labelledby="dates-title">
+      <p class="eyebrow">DISPONIBILIDAD · {{ professional.displayName }}</p>
+      <h1 id="dates-title">Horarios por fecha</h1>
+      <nav class="availability-nav" aria-label="Secciones de disponibilidad">
+        @if (saving()) {
+          <span aria-disabled="true">Horario semanal</span>
+          <span aria-disabled="true">Excepciones</span>
+        } @else {
+          <a [routerLink]="ownAvailability ? ['/app', tenantId(), 'availability', 'me'] : ['/app', tenantId(), 'professionals', staffId()]" [queryParams]="ownAvailability ? {} : { section: 'availability', q: search() || null }">Horario semanal</a>
+          <a [routerLink]="ownAvailability ? ['/app', tenantId(), 'availability', 'me', 'exceptions'] : ['/app', tenantId(), 'professionals', staffId(), 'availability', 'exceptions']" [queryParams]="search() ? { q: search() } : {}">Excepciones</a>
+        }
+        <span aria-current="page">Horarios por fecha</span>
+      </nav>
+      <p class="intro">El horario de una fecha reemplaza el horario semanal de ese día, en la zona {{ zone() }}. Sin bloques, el horario base queda cerrado; una excepción de disponibilidad adicional aún puede abrirlo. Los bloqueos también se aplican.</p>
+      <p class="notice">Los cambios pueden afectar reservas existentes. No se cancelarán ni modificarán automáticamente.</p>
+      @if (!professional.isActive || professional.membershipStatus !== 'Active') {
+        <p class="notice">El profesional está inactivo; no se puede modificar su disponibilidad.</p>
+      }
+      <div class="inline-form">
+        <label class="field">Fecha del negocio
+          <input type="date" [ngModel]="date" (ngModelChange)="date = $event; loadDate()" [disabled]="saving()" />
+        </label>
+      </div>
+      @if (dateState() === 'loading') { <p role="status">Cargando horario de la fecha…</p> }
+      @else if (dateState() === 'error') {
+        <p role="alert">No pudimos consultar la fecha. {{ dateError() }}</p>
+        <button class="secondary" type="button" (click)="loadDate()">Reintentar fecha</button>
+      } @else {
+        @if (current(); as item) {
+          <p>Hay un horario específico para esta fecha{{ item.blocks.length ? '.' : ': horario base cerrado.' }}</p>
+          @if (item.timeWarnings.length) {
+            <div class="notice" role="alert"><p>Algunas horas son ambiguas por el cambio de horario; se usa su primera ocurrencia.</p>@for (warning of item.timeWarnings; track $index) { <p>{{ warning }}</p> }</div>
+          }
+        } @else { <p>No hay horario específico para esta fecha; se aplica el horario semanal.</p> }
+        @if (result(); as saved) {
+          @if (saved.potentiallyAffectedBookingCount) {
+            <div class="notice" role="alert">
+              <p>Reservas potencialmente afectadas: {{ saved.potentiallyAffectedBookingCount }}. Revisa estas reservas; no se modificaron.</p>
+              <ul>@for (booking of saved.potentiallyAffectedBookings; track booking.bookingId) { <li>{{ booking.startAt | date:'dd/MM/yyyy HH:mm':'UTC' }} – {{ booking.endAt | date:'dd/MM/yyyy HH:mm':'UTC' }} UTC</li> }</ul>
+              @if (saved.potentiallyAffectedBookingCount > saved.potentiallyAffectedBookings.length) { <p>Se muestran solo las primeras {{ saved.potentiallyAffectedBookings.length }} reservas.</p> }
+            </div>
+          }
+        }
+        <section class="subsection" aria-labelledby="date-blocks-title">
+          <h2 id="date-blocks-title">Bloques de atención</h2>
+          @if (!blocks().length) { <p>Sin bloques: guardar cerrará el horario base de esta fecha.</p> }
+          @for (block of blocks(); track $index; let i = $index) {
+            <div class="block">
+              <label class="field">Inicio <input type="time" step="0.001" [(ngModel)]="block.startTime" [disabled]="saving() || !professional.isActive || professional.membershipStatus !== 'Active'" /></label>
+              <label class="field">Término <input type="time" step="0.001" [(ngModel)]="block.endTime" [disabled]="saving() || !professional.isActive || professional.membershipStatus !== 'Active'" /></label>
+              <button class="text-button" type="button" [disabled]="saving() || !professional.isActive || professional.membershipStatus !== 'Active'" (click)="removeBlock(i)" [attr.aria-label]="'Quitar bloque ' + (i + 1)">Quitar</button>
+            </div>
+          }
+          @if (dateError()) { <p class="notice error" role="alert">{{ dateError() }}</p> }
+          <div class="actions">
+            <button class="secondary" type="button" [disabled]="saving() || blocks().length >= 100 || !professional.isActive || professional.membershipStatus !== 'Active'" (click)="addBlock()">Añadir bloque</button>
+            <button class="button" type="button" [disabled]="saving() || !professional.isActive || professional.membershipStatus !== 'Active'" (click)="save()">Guardar fecha</button>
+            @if (current()) {
+              @if (confirmingDelete()) {
+                <span>¿Eliminar el horario y volver al semanal?</span>
+                <button class="secondary" type="button" [disabled]="saving()" (click)="remove()">Confirmar eliminación</button>
+                <button class="text-button" type="button" [disabled]="saving()" (click)="confirmingDelete.set(false)">Cancelar</button>
+              } @else {
+                <button class="text-button" type="button" [disabled]="saving() || !professional.isActive || professional.membershipStatus !== 'Active'" (click)="confirmingDelete.set(true)">Volver al horario semanal</button>
+              }
+            }
+          </div>
+        </section>
+      }
+    </section>
+  }
+</section>

@@ -100,6 +100,7 @@ describe('Reserva pública', () => {
     fixture.detectChanges();
     expect(page().textContent).toContain('23:30');
     expect(page().textContent).toContain('America/Santiago');
+    expect(page().textContent).toContain('hasta 3 días de anticipación');
   });
 
   it('muestra la lista vacía y permite recuperar errores de opciones', () => {
