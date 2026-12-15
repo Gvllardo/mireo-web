@@ -30,11 +30,13 @@ const exception = {
   id: 'exception', staffMemberId: 'one', type: 'Block', startAt: '2026-12-15T12:30:45.123Z',
   endAt: '2026-12-15T13:30:45.123Z', reason: 'Descanso', createdAt: '2026-12-01T00:00:00Z',
 };
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe('Gestión de profesionales', () => {
   let requests: HttpTestingController;
 
-  async function open(role: Membership['role'] = 'Owner', path = '/app/tenant/professionals') {
+  async function open(role: Membership['role'] = 'Owner', path = '/app/tenant/professionals',
+    extraMemberships: Membership[] = []) {
     TestBed.configureTestingModule({
       providers: [
         provideRouter(routes),
@@ -46,7 +48,8 @@ describe('Gestión de profesionales', () => {
     const initialized = firstValueFrom(TestBed.inject(AuthService).initialize());
     requests.expectOne(`${api}/auth/me`).flush({
       id: 'user', email: 'user@example.com', emailConfirmed: true, activeTenantId: 'tenant',
-      memberships: [{ tenantId: 'tenant', tenantName: 'Negocio', tenantSlug: 'negocio', category: null, role, status: 'Active' }],
+      memberships: [{ tenantId: 'tenant', tenantName: 'Negocio', tenantSlug: 'negocio', category: null, role, status: 'Active' },
+        ...extraMemberships],
     });
     await initialized;
     const harness = await RouterTestingHarness.create();
@@ -168,8 +171,109 @@ describe('Gestión de profesionales', () => {
   it('no consulta ni permite administrar equipos a profesionales', async () => {
     const harness = await open('Professional');
     expect(harness.routeNativeElement?.textContent).toContain('Solo propietarios y administradores');
+    expect(harness.routeNativeElement?.querySelector('#members-title')).toBeNull();
+    expect(harness.routeNativeElement?.textContent).not.toContain('Miembros');
     requests.expectNone(`${base}/invitations`);
+    requests.expectNone(`${base}/memberships`);
     requests.expectNone((req) => req.url === `${base}/professionals`);
+  });
+
+  it.each(['Owner', 'Administrator'] as const)('muestra roles y estados de memberships para %s', async (role) => {
+    const harness = await open(role);
+    initial([{ ...person, isActive: false }]);
+    harness.detectChanges();
+    const element = harness.routeNativeElement as HTMLElement;
+    expect(element.querySelector('.card .status')?.textContent).toContain('Inactivo');
+    click(element, 'Miembros');
+    harness.detectChanges();
+    expect(element.textContent).toContain('Cargando miembros');
+    const request = get(`${base}/memberships`);
+    request.flush([
+      { id: 'owner', userId: 'u1', email: 'owner@example.com', role: 'Owner', status: 'Active', staffMemberId: null },
+      { id: 'admin', userId: 'u2', email: 'admin@example.com', role: 'Administrator', status: 'Inactive', staffMemberId: null },
+      { id: 'member', userId: 'u3', email: 'pro@example.com', role: 'Professional', status: 'Active', staffMemberId: 'one' },
+    ]);
+    harness.detectChanges();
+    const rows = [...element.querySelectorAll('#members-title ~ .rows li')];
+    expect(rows).toHaveLength(3);
+    expect(rows[0].textContent).toContain('owner@example.com');
+    expect(rows[0].textContent).toContain('Propietario');
+    expect(rows[0].textContent).toContain('Membresía activa');
+    expect(rows[1].textContent).toContain('admin@example.com');
+    expect(rows[1].textContent).toContain('Administrador');
+    expect(rows[1].textContent).toContain('Membresía inactiva');
+    expect(rows[2].textContent).toContain('pro@example.com');
+    expect(rows[2].textContent).toContain('Profesional');
+    expect(rows[2].textContent).toContain('Membresía activa');
+    click(element, 'Profesionales e invitaciones');
+    harness.detectChanges();
+    expect(element.textContent).toContain('Invitaciones');
+    expect(element.querySelector('.card .status')?.textContent).toContain('Inactivo');
+  });
+
+  it('informa errores del listado de miembros y permite reintentar con respuesta vacía', async () => {
+    const harness = await open();
+    initial([]);
+    harness.detectChanges();
+    const element = harness.routeNativeElement as HTMLElement;
+    click(element, 'Miembros');
+    get(`${base}/memberships`).flush(null, { status: 503, statusText: 'Unavailable' });
+    harness.detectChanges();
+    expect(element.textContent).toContain('No pudimos cargar los miembros');
+    expect(element.textContent).toContain('No pudimos conectar');
+    click(element, 'Reintentar miembros');
+    harness.detectChanges();
+    expect(element.textContent).toContain('Cargando miembros');
+    get(`${base}/memberships`).flush([]);
+    harness.detectChanges();
+    expect(element.textContent).toContain('Aún no hay miembros');
+  });
+
+  it.each(['cargados', 'pendientes'])('descarta miembros %s al cambiar de negocio', async (state) => {
+    const other: Membership = {
+      tenantId: 'tenant-2', tenantName: 'Otro negocio', tenantSlug: 'otro', category: null,
+      role: 'Administrator', status: 'Active',
+    };
+    const harness = await open('Owner', '/app/tenant/professionals', [other]);
+    initial([]);
+    harness.detectChanges();
+    let element = harness.routeNativeElement as HTMLElement;
+    click(element, 'Miembros');
+    get(`${base}/memberships`).flush([
+      { id: 'a', userId: 'a', email: 'anterior@example.com', role: 'Owner', status: 'Active', staffMemberId: null },
+    ]);
+    harness.detectChanges();
+    expect(element.textContent).toContain('anterior@example.com');
+    const previous = state === 'pendientes' ? (() => {
+      click(element, 'Miembros');
+      return get(`${base}/memberships`);
+    })() : null;
+
+    const navigation = harness.navigateByUrl('/app/tenant-2/professionals');
+    await tick();
+    csrf();
+    requests.expectOne(`${api}/tenants/tenant-2/select`).flush(null);
+    await tick();
+    requests.expectOne(`${api}/auth/me`).flush({
+      id: 'user', email: 'user@example.com', emailConfirmed: true, activeTenantId: 'tenant-2',
+      memberships: [
+        { tenantId: 'tenant', tenantName: 'Negocio', tenantSlug: 'negocio', category: null, role: 'Owner', status: 'Active' },
+        other,
+      ],
+    });
+    await navigation;
+    if (previous) expect(previous.cancelled).toBe(true);
+    get(`${api}/tenants/tenant-2/professionals`).flush(page([]));
+    get(`${api}/tenants/tenant-2/invitations`).flush([]);
+    harness.detectChanges();
+    element = harness.routeNativeElement as HTMLElement;
+    expect(element.textContent).not.toContain('anterior@example.com');
+    get(`${api}/tenants/tenant-2/memberships`).flush([
+      { id: 'b', userId: 'b', email: 'nuevo@example.com', role: 'Administrator', status: 'Active', staffMemberId: null },
+    ]);
+    harness.detectChanges();
+    expect(element.textContent).toContain('nuevo@example.com');
+    expect(element.textContent).not.toContain('anterior@example.com');
   });
 
   it.each(['one', 'otro'])('no consulta disponibilidad al abrir el perfil %s como Professional', async (id) => {

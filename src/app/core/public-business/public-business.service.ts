@@ -33,6 +33,17 @@ export interface PublicBookingOptions {
   services: PublicService[];
 }
 
+export interface CustomerBookingActions {
+  canCancel: boolean;
+  cancelUnavailableReason: string | null;
+  canRequestChange: boolean;
+  changeUnavailableReason: string | null;
+}
+
+export interface PublicBooking extends Booking {
+  customerActions: CustomerBookingActions;
+}
+
 export interface PublicSlot {
   startAt: string;
   endAt: string;
@@ -135,8 +146,8 @@ export class PublicBusinessService {
     await clipboard.writeText(url.toString());
   }
 
-  booking(bookingId: string): Observable<Booking> {
-    return this.withAccessToken<Booking>(
+  booking(bookingId: string): Observable<PublicBooking> {
+    return this.withAccessToken<PublicBooking>(
       `${environment.apiBaseUrl}/public/bookings/${encodeURIComponent(bookingId)}`,
       bookingId,
     );

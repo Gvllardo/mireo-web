@@ -6,7 +6,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { distinctUntilChanged, filter, finalize, map, Subject, takeUntil } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import {
-  Invitation, Professional, ProfessionalService, ProfessionalServiceAssociation,
+  BusinessMembership, Invitation, Professional, ProfessionalService, ProfessionalServiceAssociation,
 } from '../../core/professionals/professional.service';
 import { professionalErrorMessage } from './professional-errors';
 import { NotificationService } from '../../core/notifications/notification.service';
@@ -28,12 +28,18 @@ export class ProfessionalsPage {
   private readonly destroyRef = inject(DestroyRef);
   private readonly contextChanged = new Subject<void>();
   private readonly listReloaded = new Subject<void>();
+  private readonly membershipsReloaded = new Subject<void>();
   private readonly invitationsReloaded = new Subject<void>();
 
   protected readonly tenantId = signal('');
-  protected readonly canManage = computed(() => this.auth.memberships().some((m) =>
+  protected readonly canManage = computed(() => this.auth.activeTenantId()?.toLowerCase() === this.tenantId().toLowerCase()
+    && this.auth.memberships().some((m) =>
     m.tenantId.toLowerCase() === this.tenantId().toLowerCase() && m.status === 'Active'
       && (m.role === 'Owner' || m.role === 'Administrator')));
+  protected readonly section = signal<'professionals' | 'members'>('professionals');
+  protected readonly membershipState = signal<State>('loading');
+  protected readonly membershipError = signal('');
+  protected readonly members = signal<BusinessMembership[]>([]);
   protected readonly state = signal<State>('loading');
   protected readonly error = signal('');
   protected readonly people = signal<Professional[]>([]);
@@ -62,10 +68,37 @@ export class ProfessionalsPage {
       this.people.set([]);
       this.associations.set({});
       this.invitations.set([]);
+      this.members.set([]);
+      this.membershipState.set('loading');
+      this.membershipError.set('');
       this.email = '';
       this.invitationError.set('');
       this.resendConfirmation.set(null);
-      if (this.canManage()) { this.load(); this.loadInvitations(); }
+      if (this.canManage()) {
+        this.load();
+        this.loadInvitations();
+        if (this.section() === 'members') this.loadMemberships();
+      }
+    });
+  }
+
+  protected showMembers(): void {
+    if (!this.canManage()) return;
+    this.section.set('members');
+    this.loadMemberships();
+  }
+
+  protected loadMemberships(): void {
+    if (!this.canManage()) return;
+    this.membershipsReloaded.next();
+    this.members.set([]);
+    this.membershipState.set('loading');
+    this.membershipError.set('');
+    this.api.memberships(this.tenantId()).pipe(
+      takeUntil(this.membershipsReloaded), takeUntil(this.contextChanged), takeUntilDestroyed(this.destroyRef),
+    ).subscribe({
+      next: (members) => { this.members.set(members); this.membershipState.set('ready'); },
+      error: (error: unknown) => { this.membershipError.set(professionalErrorMessage(error)); this.membershipState.set('error'); },
     });
   }
 

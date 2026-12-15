@@ -45,12 +45,18 @@
           @if (errorMessage()) { <p class="error" role="alert">{{ errorMessage() }}</p> }
 
           @if (reservation.status === 'Pending' || reservation.status === 'Confirmed') {
-            <p class="hint">Las solicitudes de cambio y cancelación están sujetas a las políticas del negocio.</p>
+            @if (!canCancel() && !canReschedule()) {
+              <p class="notice">¿Necesitas modificar o cancelar tu reserva? Estas acciones no están disponibles directamente desde el seguimiento. Si necesitas ayuda, ponte en contacto con el negocio.</p>
+            }
             <div class="actions">
-              <button type="button" class="secondary" [disabled]="!canReschedule() || busy()"
-                (click)="showChangeForm.set(!showChangeForm())">Solicitar otro horario</button>
-              <button type="button" class="danger" [disabled]="!canCancel() || busy()"
-                (click)="showCancelConfirmation.set(!showCancelConfirmation())">Cancelar reserva</button>
+              @if (canReschedule()) {
+                <button type="button" class="secondary" [disabled]="busy()"
+                  (click)="showChangeForm.set(!showChangeForm())">Solicitar otro horario</button>
+              }
+              @if (canCancel()) {
+                <button type="button" class="danger" [disabled]="busy()"
+                  (click)="showCancelConfirmation.set(!showCancelConfirmation())">Cancelar reserva</button>
+              }
               <button type="button" class="secondary" (click)="copyLink()">
                 {{ copied() ? 'Enlace copiado' : 'Copiar enlace seguro' }}
               </button>

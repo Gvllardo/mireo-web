@@ -24,9 +24,9 @@ Ante un fallo de red al guardar, recarga antes de reintentar.
 Las políticas incluyen anticipación máxima (1–60 días), expiración de solicitudes
 pendientes, permiso de cancelación y su plazo mínimo para reservas confirmadas,
 y permiso de solicitudes de cambio de horario o datos de contacto. El backend
-aplica estas reglas; la página pública muestra la anticipación efectiva y el
-seguimiento informa los rechazos que devuelve la API. El contrato público no
-expone por adelantado las demás políticas.
+aplica estas reglas; la página pública muestra la anticipación efectiva. La
+consulta de seguimiento protegida por token informa las acciones disponibles,
+sin exponer los valores de configuración del negocio.
 
 La categoría no se puede modificar porque el contrato de actualización no la
 incluye. No existe un endpoint de disponibilidad de slug: su unicidad se valida
@@ -142,6 +142,10 @@ página captura y elimina ese fragmento del historial, y usa el header
 guarda en `localStorage` ni `sessionStorage`. Desde el seguimiento se pueden
 consultar el estado y el historial de cambios, copiar un enlace seguro a demanda,
 cancelar cuando las reglas del negocio lo permiten y solicitar otro horario.
+El seguimiento oculta cada acción no disponible según `customerActions` y
+reconsulta sus capacidades tras solicitar cambios, resolver propuestas o recibir
+ciertos conflictos. La disponibilidad es una instantánea: el negocio o el paso
+del tiempo pueden cambiarla, y cada mutación se valida nuevamente en la API.
 El horario original sigue vigente hasta que el negocio aprueba el cambio. Los
 tokens inválidos, expirados o revocados no revelan información de la reserva.
 Los tokens solo permanecen en memoria mientras la pestaña está abierta; el

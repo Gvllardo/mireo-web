@@ -8,6 +8,7 @@ import { ApiError } from '../../core/http/api-error';
 import { addLocalDays, businessLocalDate } from '../../core/public-business/public-booking-time';
 import {
   PublicAvailability,
+  CustomerBookingActions,
   PublicBookingOptions,
   PublicBusinessService,
   PublicSlot,
@@ -46,6 +47,7 @@ export class PublicBookingTracking {
   readonly optionsState = signal<OptionsState>('loading');
   readonly changesState = signal<ChangesState>('loading');
   readonly booking = signal<Booking | null>(null);
+  readonly customerActions = signal<CustomerBookingActions | null>(null);
   readonly options = signal<PublicBookingOptions | null>(null);
   readonly changes = signal<BookingChangeRequest[]>([]);
   readonly selectedDate = signal('');
@@ -102,9 +104,10 @@ export class PublicBookingTracking {
     });
   }
 
-  loadBooking(): void {
+  loadBooking(clearError = true): void {
     this.bookingState.set('loading');
-    this.errorMessage.set('');
+    this.customerActions.set(null);
+    if (clearError) this.errorMessage.set('');
     const bookingId = this.bookingId;
     if (!this.api.hasAccessToken(bookingId)) {
       this.bookingState.set('unavailable');
@@ -113,7 +116,17 @@ export class PublicBookingTracking {
     this.api.booking(bookingId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (booking) => {
         if (bookingId !== this.bookingId) return;
+        if (!booking.customerActions
+          || typeof booking.customerActions.canCancel !== 'boolean'
+          || typeof booking.customerActions.canRequestChange !== 'boolean') {
+          this.bookingState.set('error');
+          this.errorMessage.set('No pudimos consultar las acciones disponibles. Inténtalo nuevamente.');
+          return;
+        }
         this.booking.set(booking);
+        this.customerActions.set(booking.customerActions);
+        if (!booking.customerActions.canCancel) this.showCancelConfirmation.set(false);
+        if (!booking.customerActions.canRequestChange) this.showChangeForm.set(false);
         this.bookingState.set('ready');
         if (isTerminal(booking.status)) this.api.clearAccessToken(bookingId);
         this.loadOptions();
@@ -218,7 +231,7 @@ export class PublicBookingTracking {
           this.showChangeForm.set(false);
           this.selectedSlot.set(null);
           this.notice.set('La solicitud de cambio fue enviada. El horario actual se mantiene hasta que el negocio la apruebe.');
-          this.loadChanges();
+          this.loadBooking();
         },
         error: (error: unknown) => this.handleActionError(error),
       });
@@ -232,6 +245,7 @@ export class PublicBookingTracking {
       next: (booking) => {
         this.busy.set(false);
         this.booking.set(booking);
+        this.customerActions.set(null);
         this.showCancelConfirmation.set(false);
         this.api.clearAccessToken(this.bookingId);
         this.changes.update((changes) => changes.map((change) =>
@@ -253,23 +267,18 @@ export class PublicBookingTracking {
           this.busy.set(false);
           if ('serviceName' in result) this.booking.set(result);
           this.notice.set(action === 'accept' ? 'La propuesta fue aceptada.' : 'La propuesta fue rechazada.');
-          this.loadChanges();
+          this.loadBooking();
         },
         error: (error: unknown) => this.handleActionError(error),
       });
   }
 
   canCancel(): boolean {
-    const status = this.booking()?.status;
-    return status === 'Pending' || status === 'Confirmed';
+    return this.customerActions()?.canCancel === true;
   }
 
   canReschedule(): boolean {
-    const booking = this.booking();
-    return !!booking
-      && (booking.status === 'Pending' || booking.status === 'Confirmed')
-      && Date.parse(booking.startAt) > Date.now()
-      && !this.changes().some((change) => change.status === 'Pending');
+    return this.customerActions()?.canRequestChange === true;
   }
 
   hasPendingChange(): boolean {
@@ -343,6 +352,7 @@ export class PublicBookingTracking {
     this.optionsState.set('loading');
     this.changesState.set('loading');
     this.booking.set(null);
+    this.customerActions.set(null);
     this.options.set(null);
     this.changes.set([]);
     this.selectedDate.set('');
@@ -370,6 +380,9 @@ export class PublicBookingTracking {
     if (code === 'booking_expired') {
       const booking = this.booking();
       if (booking) this.booking.set({ ...booking, status: 'Expired' });
+      this.customerActions.set(null);
+      this.showCancelConfirmation.set(false);
+      this.showChangeForm.set(false);
       this.api.clearAccessToken(this.bookingId);
       this.errorMessage.set('');
       this.notice.set('La solicitud venció y ya no se puede gestionar.');
@@ -391,5 +404,8 @@ export class PublicBookingTracking {
     };
     this.errorMessage.set(messages[code ?? ''] ?? 'No pudimos completar la operación. La reserva pudo cambiar; actualiza el seguimiento e inténtalo nuevamente.');
     if (code === 'booking_slot_unavailable') this.changeDate(this.selectedDate());
+    if (code === 'customer_cancellation_disabled' || code === 'cancellation_notice_too_short'
+      || code === 'customer_rescheduling_disabled' || code === 'booking_change_pending'
+      || code === 'booking_transition_invalid') this.loadBooking(false);
   }
 }

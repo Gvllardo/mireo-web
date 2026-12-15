@@ -8,6 +8,33 @@
   @if (!canManage()) {
     <p class="notice" role="alert">Solo propietarios y administradores pueden consultar y gestionar el equipo.</p>
   } @else {
+    <nav class="section-nav" aria-label="Secciones del equipo">
+      <button type="button" [class.active]="section() === 'professionals'" [attr.aria-pressed]="section() === 'professionals'" (click)="section.set('professionals')">Profesionales e invitaciones</button>
+      <button type="button" [class.active]="section() === 'members'" [attr.aria-pressed]="section() === 'members'" (click)="showMembers()">Miembros</button>
+    </nav>
+    @if (section() === 'members') {
+      <section class="panel" aria-labelledby="members-title">
+        <p class="eyebrow">TU EQUIPO</p>
+        <h2 id="members-title">Miembros</h2>
+        <p class="intro">Consulta los roles y el estado de acceso de los miembros de tu negocio.</p>
+        @if (membershipState() === 'loading') {
+          <p role="status">Cargando miembros…</p>
+        } @else if (membershipState() === 'error') {
+          <div class="empty" role="alert"><p>No pudimos cargar los miembros. {{ membershipError() }}</p><button type="button" class="secondary" (click)="loadMemberships()">Reintentar miembros</button></div>
+        } @else if (!members().length) {
+          <p class="empty">Aún no hay miembros.</p>
+        } @else {
+          <ul class="rows" aria-label="Miembros del negocio">
+            @for (member of members(); track member.id) {
+              <li>
+                <div><strong>{{ member.email }}</strong><p>{{ { Owner: 'Propietario', Administrator: 'Administrador', Professional: 'Profesional' }[member.role] }}</p></div>
+                <span class="status" [class.active]="member.status === 'Active'">{{ member.status === 'Active' ? 'Membresía activa' : 'Membresía inactiva' }}</span>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+    } @else {
     <section class="panel" aria-labelledby="team-title">
       <div class="panel-heading">
         <div><p class="eyebrow">TU EQUIPO</p><h2 id="team-title">Profesionales</h2></div>
@@ -89,5 +116,6 @@
         </ul>
       }
     </section>
+    }
   }
 </section>

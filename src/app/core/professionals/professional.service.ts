@@ -2,7 +2,17 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { Membership } from '../auth/auth.service';
 import { allPages } from '../http/all-pages';
+
+export interface BusinessMembership {
+  id: string;
+  userId: string;
+  email: string;
+  role: Membership['role'];
+  status: Membership['status'];
+  staffMemberId: string | null;
+}
 
 export interface Professional {
   id: string;
@@ -79,6 +89,9 @@ export class ProfessionalService {
   }
   list(tenantId: string): Observable<Professional[]> {
     return allPages(this.http, this.professionals(tenantId));
+  }
+  memberships(tenantId: string): Observable<BusinessMembership[]> {
+    return this.http.get<BusinessMembership[]>(`${this.tenant(tenantId)}/memberships`);
   }
   get(tenantId: string, id: string): Observable<Professional> {
     return this.http.get<Professional>(this.person(tenantId, id));
