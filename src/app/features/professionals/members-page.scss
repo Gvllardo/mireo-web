@@ -1,0 +1,7 @@
+.member-row { display: grid; gap: .75rem; width: 100%; min-width: 0; }
+.member-summary { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+.member-confirmation { display: grid; gap: .75rem; padding: 1rem; border: 1px solid var(--color-brand-border); border-radius: var(--radius-md); background: var(--color-brand-soft); }
+.member-confirmation .notice { margin: 0; }
+@media (max-width: 600px) {
+  .member-summary { flex-direction: column; }
+}

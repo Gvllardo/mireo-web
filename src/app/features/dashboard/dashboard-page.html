@@ -1,6 +1,8 @@
 <div class="dashboard">
   <header class="dashboard-header">
     <div>
+      <app-image-display class="business-logo" [src]="branding.logoUrl()"
+        [alt]="'Logo de ' + business()?.tenantName" fallback="Logo del negocio no disponible" />
       <p class="eyebrow">TU ESPACIO DE TRABAJO</p>
       <h1>{{ greeting() }}, {{ business()?.tenantName }}</h1>
       @if (dateLabel()) {
@@ -67,6 +69,7 @@
           @for (booking of today(); track booking.id) {
             <button type="button" class="booking" (click)="selected.set(booking)" [attr.aria-label]="'Ver reserva de ' + booking.customerName">
               <time class="booking-time" [attr.datetime]="booking.startAt">{{ formatTime(booking.startAt) }}</time>
+              <app-image-display class="professional-avatar" [src]="professionalPhoto(booking.staffMemberId)" aria-hidden="true" />
               <span class="booking-info"><strong>{{ booking.customerName }}</strong><span>{{ booking.serviceName }} @if (professionalName(booking.staffMemberId); as name) { · {{ name }} }</span>@if (nextBooking()?.id === booking.id) { <span class="next-label">Próxima reserva</span> }</span>
               <span class="status" [class.status--pending]="booking.status === 'Pending'" [class.status--confirmed]="booking.status === 'Confirmed'">{{ statusLabel(booking.status) }}</span>
             </button>
@@ -92,6 +95,7 @@
           @for (booking of pending(); track booking.id) {
             <article class="request">
               <button class="request-detail" type="button" (click)="selected.set(booking)" [attr.aria-label]="'Ver reserva de ' + booking.customerName">
+                <app-image-display class="professional-avatar" [src]="professionalPhoto(booking.staffMemberId)" aria-hidden="true" />
                 <strong>{{ booking.customerName }}</strong>
                 <span>{{ booking.serviceName }} @if (professionalName(booking.staffMemberId); as name) { · {{ name }} }</span>
                 <span><time [attr.datetime]="booking.startAt">{{ formatTime(booking.startAt, true) }}</time> @if (!zone()) { (UTC) }</span>
@@ -159,6 +163,9 @@
   </div>
   @if (canManage() && professionalsState() === 'error') {
     <p class="notice" role="alert">No pudimos cargar los nombres de profesionales. <button class="text-button" type="button" (click)="loadProfessionals()">Reintentar</button></p>
+  }
+  @if (!canManage() && professionalsState() === 'error') {
+    <p class="notice" role="alert">No pudimos cargar tu foto profesional. <button class="text-button" type="button" (click)="loadOwnProfessional()">Reintentar</button></p>
   }
   @if (selected(); as booking) {
     <app-booking-detail [booking]="booking" [tenantId]="tenantId()" [zone]="zone() ?? 'UTC'"

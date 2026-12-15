@@ -10,11 +10,13 @@ import { LoadingLabel } from '../../shared/loading/loading-label';
 import { Skeleton } from '../../shared/loading/skeleton';
 import { NotificationService } from '../../core/notifications/notification.service';
 import { BookingDetail } from '../../shared/booking-detail/booking-detail';
+import { ImageDisplay } from '../../shared/image-display/image-display';
+import { BusinessBrandingService } from '../../core/images/business-branding.service';
 
 type LoadState = 'loading' | 'ready' | 'error';
 
 @Component({
-  imports: [RouterLink, Skeleton, LoadingLabel, BookingDetail],
+  imports: [RouterLink, Skeleton, LoadingLabel, BookingDetail, ImageDisplay],
   templateUrl: './dashboard-page.html',
   styleUrl: './dashboard-page.scss',
 })
@@ -24,6 +26,7 @@ export class DashboardPage {
   private readonly businesses = inject(BusinessService);
   private readonly service = inject(BookingService);
   private readonly notifications = inject(NotificationService);
+  protected readonly branding = inject(BusinessBrandingService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly tenantChanged = new Subject<void>();
   private readonly bookingsReloaded = new Subject<void>();
@@ -93,7 +96,7 @@ export class DashboardPage {
       if (this.canManage()) {
         this.loadProfessionals();
       } else {
-        this.professionalsState.set('ready');
+        this.loadOwnProfessional();
       }
       this.loadPending();
     });
@@ -216,6 +219,20 @@ export class DashboardPage {
       next: (professionals) => { this.professionals.set(professionals); this.professionalsState.set('ready'); },
       error: () => this.professionalsState.set('error'),
     });
+  }
+
+  protected loadOwnProfessional(): void {
+    this.professionalsState.set('loading');
+    this.service.ownProfessional(this.tenantId()).pipe(
+      takeUntil(this.tenantChanged), takeUntilDestroyed(this.destroyRef),
+    ).subscribe({
+      next: (professional) => { this.professionals.set([professional]); this.professionalsState.set('ready'); },
+      error: () => this.professionalsState.set('error'),
+    });
+  }
+
+  protected professionalPhoto(id: string): string | null {
+    return this.professionals().find((person) => person.id === id)?.photoUrl ?? null;
   }
 
   protected resolve(booking: Booking, action: 'approve' | 'reject'): void {

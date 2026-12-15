@@ -10,6 +10,7 @@ import { AuthService, Membership } from '../../core/auth/auth.service';
 import { BusinessConfiguration, BusinessConfigurationService, configurationRequest } from '../../core/businesses/business-configuration.service';
 import { apiErrorInterceptor, credentialsInterceptor, csrfInterceptor } from '../../core/http/api.interceptors';
 import { NotificationService } from '../../core/notifications/notification.service';
+import { flushBranding } from '../../testing/branding-testing';
 
 const api = environment.apiBaseUrl;
 const url = `${api}/tenants/tenant/configuration`;
@@ -74,7 +75,50 @@ describe('Configuración del negocio', () => {
   const get = () => requests.expectOne((request) => request.url === url && request.method === 'GET');
   const put = () => requests.expectOne((request) => request.url === url && request.method === 'PUT');
 
-  afterEach(() => requests.verify());
+  afterEach(() => { flushBranding(requests); requests.verify(); });
+
+  it.each(['Owner', 'Administrator'] as const)('permite a %s eliminar un logo histórico sin editar los demás datos', async (role) => {
+    const harness = await open(role);
+    get().flush(config);
+    harness.detectChanges();
+    const element = harness.routeNativeElement as HTMLElement;
+    const editor = element.querySelector<HTMLElement>('app-image-editor')!;
+    expect(editor.querySelector('img')?.getAttribute('src')).toBe(config.publicProfile.logoUrl);
+    click(editor, 'Eliminar imagen');
+    harness.detectChanges();
+    click(editor.querySelector<HTMLElement>('app-confirmation-dialog')!, 'Eliminar imagen');
+    requests.expectOne(`${api}/auth/csrf`).flush({ requestToken: 'token' });
+    const deletion = requests.expectOne(`${api}/tenants/tenant/images/logo`);
+    expect(deletion.request.method).toBe('DELETE');
+    expect(deletion.request.withCredentials).toBe(true);
+    expect(deletion.request.headers.get('X-CSRF-TOKEN')).toBe('token');
+    deletion.flush(null, { status: 204, statusText: 'No Content' });
+    harness.detectChanges();
+    expect(editor.querySelector('img')).toBeNull();
+    expect(element.querySelector('app-image-display.workspace-logo img')).toBeNull();
+    expect(element.querySelector<HTMLInputElement>('#settings-name')?.value).toBe('Negocio');
+  });
+
+  it('no revierte en pantalla una imagen eliminada mientras se guarda la configuración', async () => {
+    const harness = await open();
+    get().flush(config);
+    harness.detectChanges();
+    const element = harness.routeNativeElement as HTMLElement;
+    input(element, 'settings-name', 'Nuevo nombre');
+    submit(element);
+    get().flush(config);
+    requests.expectOne(`${api}/auth/csrf`).flush({ requestToken: 'token' });
+    const update = put();
+    const editor = element.querySelector<HTMLElement>('app-image-editor')!;
+    click(editor, 'Eliminar imagen');
+    harness.detectChanges();
+    click(editor.querySelector<HTMLElement>('app-confirmation-dialog')!, 'Eliminar imagen');
+    requests.expectOne(`${api}/tenants/tenant/images/logo`).flush(null, { status: 204, statusText: 'No Content' });
+    update.flush({ ...config, name: 'Nuevo nombre' });
+    harness.detectChanges();
+    expect(editor.querySelector('img')).toBeNull();
+    expect(element.querySelector<HTMLInputElement>('#settings-name')?.value).toBe('Nuevo nombre');
+  });
 
   it('carga, valida el slug y guarda conservando la configuración actual del servidor', async () => {
     const harness = await open();

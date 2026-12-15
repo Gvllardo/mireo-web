@@ -12,11 +12,12 @@ import { ServiceCatalogService, ServiceDetails } from '../../core/services/servi
 import { professionalErrorMessage } from './professional-errors';
 import { NotificationService } from '../../core/notifications/notification.service';
 import { validTimeBlocks } from './availability-blocks';
+import { ImageEditor } from '../../shared/image-editor/image-editor';
 
 type State = 'loading' | 'ready' | 'error';
 
 @Component({
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, ImageEditor],
   templateUrl: './professional-detail-page.html',
   styleUrls: ['./professionals-page.scss', './professional-detail-page.scss'],
 })
@@ -101,6 +102,7 @@ export class ProfessionalDetailPage {
           this.state.set('error');
           return;
         }
+
         this.selected.set(person);
         this.state.set('ready');
         if (!this.ownAvailability) {
@@ -111,6 +113,10 @@ export class ProfessionalDetailPage {
       },
       error: (error: unknown) => { this.error.set(professionalErrorMessage(error, this.ownAvailability)); this.state.set('error'); },
     });
+  }
+
+  protected photoChanged(url: string | null): void {
+    this.selected.update((person) => person ? { ...person, photoUrl: url } : null);
   }
 
   protected loadAssociations(id: string): void {

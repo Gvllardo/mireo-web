@@ -29,14 +29,16 @@
       @case ('ready') {
         <article class="business">
           <div class="cover">
-            @if (current.profile.coverImageUrl) {
-              <img [src]="current.profile.coverImageUrl" alt="" />
+            @if (current.profile.coverImageUrl && current.profile.coverImageUrl !== failedCover()) {
+              <img [src]="current.profile.coverImageUrl" alt="" (error)="failedCover.set(current.profile.coverImageUrl)" />
             }
           </div>
           <div class="content">
             <section class="intro">
-              @if (current.profile.logoUrl) {
-                <img class="logo" [src]="current.profile.logoUrl" [alt]="'Logo de ' + current.profile.displayName" />
+              @if (current.profile.logoUrl && current.profile.logoUrl !== failedLogo()) {
+                <img class="logo" [src]="current.profile.logoUrl" [alt]="'Logo de ' + current.profile.displayName" (error)="failedLogo.set(current.profile.logoUrl)" />
+              } @else {
+                <app-image-display class="logo-placeholder" [fallback]="'Logo de ' + current.profile.displayName + ' no disponible'" />
               }
               <p class="eyebrow">Un espacio para ti</p>
               <h1>{{ current.profile.displayName }}</h1>
@@ -48,6 +50,18 @@
               }
             </section>
             <app-public-booking [slug]="current.profile.slug" [businessName]="current.profile.displayName" />
+            @if (current.profile.professionals?.length) {
+              <section class="team" aria-label="Profesionales">
+                <h2>Profesionales</h2>
+                <ul>
+                  @for (person of current.profile.professionals; track person.id) {
+                    <li><app-image-display class="team-photo" [src]="person.photoUrl"
+                      [alt]="'Foto de ' + person.displayName" [fallback]="'Sin foto de ' + person.displayName" />
+                      <span>{{ person.displayName }}</span></li>
+                  }
+                </ul>
+              </section>
+            }
             @if (current.profile.contactPhone || current.profile.contactEmail) {
               <aside class="contact">
                 <h2>Contacto</h2>

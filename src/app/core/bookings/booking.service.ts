@@ -47,6 +47,7 @@ export type BookingAction = 'approve' | 'reject' | 'cancel' | 'complete' | 'no-s
 export interface Professional {
   id: string;
   displayName: string;
+  photoUrl?: string | null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -68,6 +69,10 @@ export class BookingService {
 
   professionals(tenantId: string): Observable<Professional[]> {
     return allPages<Professional>(this.http, `${this.base}/tenants/${encodeURIComponent(tenantId)}/professionals`);
+  }
+
+  ownProfessional(tenantId: string): Observable<Professional> {
+    return this.http.get<Professional>(`${this.base}/tenants/${encodeURIComponent(tenantId)}/professionals/me`);
   }
 
   resolve(tenantId: string, bookingId: string, action: 'approve' | 'reject'): Observable<Booking> {

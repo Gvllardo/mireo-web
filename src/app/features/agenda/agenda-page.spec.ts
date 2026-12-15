@@ -8,6 +8,7 @@ import { environment } from '../../../environments/environment';
 import { routes } from '../../app.routes';
 import { AuthService, Membership } from '../../core/auth/auth.service';
 import { NotificationService } from '../../core/notifications/notification.service';
+import { flushBranding } from '../../testing/branding-testing';
 
 const api = environment.apiBaseUrl;
 const base = `${api}/tenants/tenant`;
@@ -39,6 +40,9 @@ describe('Agenda', () => {
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl('/app/tenant/bookings');
     harness.detectChanges();
+    if (role === 'Professional') {
+      requests.expectOne(`${base}/professionals/me`).flush({ id: 'staff', displayName: 'Ana' });
+    }
     return harness;
   }
 
@@ -66,6 +70,7 @@ describe('Agenda', () => {
   }
 
   afterEach(() => {
+    flushBranding(requests);
     requests.verify();
     vi.useRealTimers();
   });

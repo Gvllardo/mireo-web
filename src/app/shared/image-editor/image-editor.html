@@ -1,0 +1,41 @@
+<section class="image-editor" [attr.aria-label]="label()">
+  <h3>{{ label() }}</h3>
+  <p>{{ width() }} × {{ height() }} px · JPEG, PNG o WebP · máximo 5 MB</p>
+  <app-image-display class="current" [class.banner]="target() === 'banner'" [src]="imageUrl()"
+    [alt]="label()" [fallback]="'Sin ' + label().toLowerCase()" />
+  @if (editable()) {
+    <label class="choose">
+      {{ imageUrl() ? 'Elegir otra imagen' : 'Seleccionar imagen' }}
+      <input #fileInput type="file" accept="image/jpeg,image/png,image/webp" [disabled]="busy()" (change)="select($event)" />
+    </label>
+    @if (imageUrl() && !preview()) {
+      <button #deleteButton type="button" class="secondary" [disabled]="busy()" (click)="deleting.set(true)">Eliminar imagen</button>
+      @if (deleting()) {
+        <app-confirmation-dialog [title]="'¿Eliminar ' + label().toLowerCase() + '?'"
+          description="Se eliminará la imagen seleccionada. Esta acción no se puede deshacer."
+          confirmLabel="Eliminar imagen" processingLabel="Eliminando imagen…" [busy]="busy()"
+          [returnFocus]="deleteButton" [fallbackFocus]="fileInput" (confirmed)="remove()" (cancelled)="deleting.set(false)" />
+      }
+    }
+    @if (preview(); as url) {
+      <div class="editing">
+        <p>Arrastra la imagen o usa los controles para ajustar el recorte.</p>
+        <div class="crop" [style.aspect-ratio]="aspect()" (pointerdown)="pointerDown($event)"
+          (pointermove)="pointerMove($event)" (pointerup)="pointerUp()" (pointercancel)="pointerUp()">
+          <img [src]="url" alt="Vista previa del recorte" draggable="false"
+            [style.width.%]="geometry().width" [style.height.%]="geometry().height"
+            [style.left.%]="geometry().left" [style.top.%]="geometry().top" />
+        </div>
+        <label>Zoom <input type="range" min="1" max="3" step="0.01" [value]="zoom()" [disabled]="busy()" (input)="setRange('zoom', $event)" /></label>
+        <label>Posición horizontal <input type="range" min="0" max="100" step="1" [value]="panX()" [disabled]="busy()" (input)="setRange('x', $event)" /></label>
+        <label>Posición vertical <input type="range" min="0" max="100" step="1" [value]="panY()" [disabled]="busy()" (input)="setRange('y', $event)" /></label>
+        <div class="actions">
+          <button type="button" class="button" [disabled]="busy()" (click)="confirm()">Guardar imagen</button>
+          <button type="button" class="secondary" [disabled]="busy()" (click)="cancel()">Cancelar</button>
+        </div>
+      </div>
+    }
+  }
+  @if (busy() && progress() !== null) { <progress [value]="progress()" max="100" [attr.aria-label]="'Progreso de ' + label()"></progress> }
+  @if (busy() && !deleting()) { <p role="status">{{ status() }} @if (progress() !== null) { {{ progress() }}% }</p> }
+</section>

@@ -18,7 +18,7 @@
     </div>
   } @else if (config(); as business) {
     @if (!canEdit()) {
-      <p class="notice">Puedes consultar esta información. Solo la persona propietaria puede modificarla o publicar la página.</p>
+      <p class="notice">Puedes gestionar las imágenes. Solo la persona propietaria puede modificar los demás datos o publicar la página.</p>
     }
     <nav class="sections" aria-label="Secciones de configuración">
       <button type="button" [disabled]="saving()" [attr.aria-pressed]="section() === 'general'" (click)="section.set('general')">General</button>
@@ -29,6 +29,13 @@
     </nav>
 
     @if (section() === 'general') {
+      <section class="card" aria-label="Imágenes del negocio">
+        <h2>Imágenes del negocio</h2>
+        <app-image-editor [tenantId]="tenantId()" target="logo" label="Logo del negocio"
+          [editable]="canManageImages()" [imageUrl]="business.publicProfile.logoUrl" (changed)="imageChanged('logo', $event)" />
+        <app-image-editor [tenantId]="tenantId()" target="banner" label="Banner del negocio"
+          [editable]="canManageImages()" [imageUrl]="business.publicProfile.coverImageUrl" (changed)="imageChanged('banner', $event)" />
+      </section>
       <form class="card" [formGroup]="general" (ngSubmit)="saveGeneral()" novalidate>
         <h2>Información general</h2>
         <p>Estos datos identifican tu negocio y ayudan a tus clientes a encontrarte.</p>

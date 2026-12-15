@@ -8,6 +8,7 @@ import { environment } from '../../../environments/environment';
 import { routes } from '../../app.routes';
 import { AuthService, CurrentUser } from '../../core/auth/auth.service';
 import { NotificationService } from '../../core/notifications/notification.service';
+import { flushBranding } from '../../testing/branding-testing';
 import {
   apiErrorInterceptor,
   credentialsInterceptor,
@@ -60,6 +61,7 @@ describe('Business selection and onboarding', () => {
   });
 
   afterEach(() => {
+    flushBranding(requests);
     for (const request of requests.match((req) =>
       req.method === 'GET' && /\/tenants\/[^/]+\/configuration$/.test(req.url),
     )) {

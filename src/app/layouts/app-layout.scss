@@ -32,6 +32,8 @@
   font-weight: 650;
   overflow-wrap: anywhere;
 }
+.workspace-logo { width: 2.5rem; height: 2.5rem; border-radius: .55rem; margin-left: auto; }
+.workspace-logo + .workspace-business { margin-left: 0; }
 .workspace-nav {
   display: flex;
   gap: var(--space-6);

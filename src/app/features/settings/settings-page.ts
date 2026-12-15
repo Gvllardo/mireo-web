@@ -10,6 +10,8 @@ import { ApiError } from '../../core/http/api-error';
 import { NotificationService } from '../../core/notifications/notification.service';
 import { LoadingLabel } from '../../shared/loading/loading-label';
 import { Skeleton } from '../../shared/loading/skeleton';
+import { ImageEditor } from '../../shared/image-editor/image-editor';
+import { BusinessBrandingService } from '../../core/images/business-branding.service';
 
 const nonBlank: ValidatorFn = (control: AbstractControl): ValidationErrors | null =>
   typeof control.value === 'string' && control.value.trim() ? null : { blank: true };
@@ -18,7 +20,7 @@ const integer: ValidatorFn = (control: AbstractControl): ValidationErrors | null
 const optional = (value: string): string | null => value.trim() || null;
 
 @Component({
-  imports: [ReactiveFormsModule, LoadingLabel, Skeleton],
+  imports: [ReactiveFormsModule, LoadingLabel, Skeleton, ImageEditor],
   templateUrl: './settings-page.html',
   styleUrl: './settings-page.scss',
 })
@@ -27,6 +29,9 @@ export class SettingsPage {
   private readonly auth = inject(AuthService);
   private readonly service = inject(BusinessConfigurationService);
   private readonly notifications = inject(NotificationService);
+  private readonly branding = inject(BusinessBrandingService);
+  private logoVersion = 0;
+  private bannerVersion = 0;
   private readonly destroyRef = inject(DestroyRef);
   private readonly contextChanged = new Subject<void>();
   private readonly fb = inject(FormBuilder).nonNullable;
@@ -40,6 +45,7 @@ export class SettingsPage {
     item.tenantId.toLowerCase() === this.tenantId().toLowerCase() && item.status === 'Active'));
   protected readonly canRead = computed(() => this.membership()?.role === 'Owner' || this.membership()?.role === 'Administrator');
   protected readonly canEdit = computed(() => this.membership()?.role === 'Owner');
+  protected readonly canManageImages = computed(() => this.canRead());
   protected readonly categoryLabel = categoryLabel;
   protected readonly general = this.fb.group({
     name: ['', [Validators.required, Validators.maxLength(200), nonBlank]],
@@ -160,6 +166,15 @@ export class SettingsPage {
     return `${window.location.origin}/reservar/${encodeURIComponent(slug.trim().toLowerCase())}`;
   }
 
+  protected imageChanged(kind: 'logo' | 'banner', url: string | null): void {
+    if (kind === 'logo') this.logoVersion++;
+    else this.bannerVersion++;
+    this.config.update((config) => config ? {
+      ...config, publicProfile: { ...config.publicProfile, [kind === 'logo' ? 'logoUrl' : 'coverImageUrl']: url },
+    } : config);
+    if (kind === 'logo') this.branding.update(this.tenantId(), url);
+  }
+
   protected async copyLink(): Promise<void> {
     const config = this.config();
     if (!config?.publicProfile.isPublished) return;
@@ -174,6 +189,8 @@ export class SettingsPage {
   private save(changes: Partial<UpdateBusinessConfiguration>, section: 'general' | 'contact' | 'hours' | 'policies' | 'public'): void {
     if (this.state() !== 'ready') return;
     const tenantId = this.tenantId();
+    const logoVersion = this.logoVersion;
+    const bannerVersion = this.bannerVersion;
     this.saving.set(true);
     this.service.get(tenantId).pipe(
       switchMap((latest) => this.service.update(tenantId, { ...configurationRequest(latest), ...changes })),
@@ -181,7 +198,17 @@ export class SettingsPage {
       finalize(() => this.saving.set(false)),
     ).subscribe({
       next: (config) => {
-        this.config.set(config);
+        const current = this.config();
+        const merged = current ? {
+          ...config,
+          publicProfile: {
+            ...config.publicProfile,
+            logoUrl: logoVersion === this.logoVersion ? config.publicProfile.logoUrl : current.publicProfile.logoUrl,
+            coverImageUrl: bannerVersion === this.bannerVersion ? config.publicProfile.coverImageUrl : current.publicProfile.coverImageUrl,
+          },
+        } : config;
+        this.config.set(merged);
+        if (logoVersion === this.logoVersion) this.branding.update(tenantId, merged.publicProfile.logoUrl);
         if (section === 'general') this.resetGeneral(config);
         if (section === 'contact') this.resetContact(config);
         if (section === 'hours') this.hours.reset({ timeZone: config.settings.timeZone });

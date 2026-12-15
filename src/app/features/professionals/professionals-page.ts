@@ -3,21 +3,23 @@ import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { distinctUntilChanged, filter, finalize, map, Subject, takeUntil } from 'rxjs';
+import { distinctUntilChanged, filter, finalize, map, Observable, of, Subject, switchMap, takeUntil, tap } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import {
   BusinessMembership, Invitation, Professional, ProfessionalService, ProfessionalServiceAssociation,
 } from '../../core/professionals/professional.service';
-import { professionalErrorMessage } from './professional-errors';
+import { membershipErrorMessage, professionalErrorMessage, reactivationErrorMessage } from './professional-errors';
 import { NotificationService } from '../../core/notifications/notification.service';
+import { ImageDisplay } from '../../shared/image-display/image-display';
 
 type State = 'loading' | 'ready' | 'error';
 type Associations = { state: State; items: ProfessionalServiceAssociation[] };
+type MemberAction = { kind: 'role' | 'deactivate' | 'reactivate' | 'transfer'; member: BusinessMembership };
 
 @Component({
-  imports: [DatePipe, FormsModule, RouterLink],
+  imports: [DatePipe, FormsModule, RouterLink, ImageDisplay],
   templateUrl: './professionals-page.html',
-  styleUrl: './professionals-page.scss',
+  styleUrls: ['./professionals-page.scss', './members-page.scss'],
 })
 export class ProfessionalsPage {
   private readonly route = inject(ActivatedRoute);
@@ -36,6 +38,12 @@ export class ProfessionalsPage {
     && this.auth.memberships().some((m) =>
     m.tenantId.toLowerCase() === this.tenantId().toLowerCase() && m.status === 'Active'
       && (m.role === 'Owner' || m.role === 'Administrator')));
+  protected readonly isOwner = computed(() => this.canManage() && this.auth.memberships().some((m) =>
+    m.tenantId.toLowerCase() === this.tenantId().toLowerCase() && m.status === 'Active' && m.role === 'Owner'));
+  protected readonly memberAction = signal<MemberAction | null>(null);
+  protected readonly memberActionError = signal('');
+  protected readonly memberSaving = signal(false);
+  protected displayName = '';
   protected readonly section = signal<'professionals' | 'members'>('professionals');
   protected readonly membershipState = signal<State>('loading');
   protected readonly membershipError = signal('');
@@ -71,6 +79,9 @@ export class ProfessionalsPage {
       this.members.set([]);
       this.membershipState.set('loading');
       this.membershipError.set('');
+      this.memberAction.set(null);
+      this.memberActionError.set('');
+      this.displayName = '';
       this.email = '';
       this.invitationError.set('');
       this.resendConfirmation.set(null);
@@ -83,7 +94,8 @@ export class ProfessionalsPage {
   }
 
   protected showMembers(): void {
-    if (!this.canManage()) return;
+    if (!this.canManage() || this.memberSaving()) return;
+    this.cancelMemberAction();
     this.section.set('members');
     this.loadMemberships();
   }
@@ -99,6 +111,100 @@ export class ProfessionalsPage {
     ).subscribe({
       next: (members) => { this.members.set(members); this.membershipState.set('ready'); },
       error: (error: unknown) => { this.membershipError.set(professionalErrorMessage(error)); this.membershipState.set('error'); },
+    });
+  }
+
+  protected canChangeRole(member: BusinessMembership): boolean {
+    return this.isOwner() && member.status === 'Active' && member.role !== 'Owner';
+  }
+
+  protected canDeactivate(member: BusinessMembership): boolean {
+    return this.canManage() && member.status === 'Active'
+      && (member.role === 'Professional' || (this.isOwner() && member.role === 'Administrator'));
+  }
+
+  protected canReactivate(member: BusinessMembership): boolean {
+    return this.isOwner() && member.status === 'Inactive' && member.role === 'Administrator';
+  }
+
+  protected canTransfer(member: BusinessMembership): boolean {
+    return this.isOwner() && member.status === 'Active' && member.role !== 'Owner'
+      && member.userId.toLowerCase() !== this.auth.user()?.id.toLowerCase();
+  }
+
+  protected startMemberAction(kind: MemberAction['kind'], member: BusinessMembership): void {
+    if (this.memberSaving() || !(kind === 'role' ? this.canChangeRole(member)
+      : kind === 'deactivate' ? this.canDeactivate(member)
+      : kind === 'reactivate' ? this.canReactivate(member) : this.canTransfer(member))) return;
+    this.displayName = '';
+    this.memberActionError.set('');
+    this.memberAction.set({ kind, member });
+  }
+
+  protected cancelMemberAction(): void {
+    if (this.memberSaving()) return;
+    this.memberAction.set(null);
+    this.memberActionError.set('');
+    this.displayName = '';
+  }
+
+  protected confirmMemberAction(): void {
+    const action = this.memberAction();
+    if (!action || this.memberSaving()) return;
+    const { kind, member } = action;
+    if (!(kind === 'role' ? this.canChangeRole(member)
+      : kind === 'deactivate' ? this.canDeactivate(member)
+      : kind === 'reactivate' ? this.canReactivate(member) : this.canTransfer(member))) return;
+
+    let request: Observable<BusinessMembership | void>;
+    if (kind === 'role') {
+      const role = member.role === 'Administrator' ? 'Professional' : 'Administrator';
+      const displayName = this.displayName.trim();
+      if (role === 'Professional' && !member.staffMemberId && (!displayName || displayName.length > 200)) {
+        this.memberActionError.set('Ingresa un nombre para el perfil profesional de hasta 200 caracteres.');
+        return;
+      }
+      request = this.api.updateMembershipRole(this.tenantId(), member.id, role, displayName || undefined);
+    } else if (kind === 'deactivate') {
+      request = this.api.deactivateMembership(this.tenantId(), member.id);
+    } else if (kind === 'reactivate') {
+      request = this.api.reactivateMembership(this.tenantId(), member.id);
+    } else {
+      request = this.api.transferOwnership(this.tenantId(), member.id);
+    }
+
+    this.memberActionError.set('');
+    this.memberSaving.set(true);
+    let responseReceived = false;
+    request.pipe(
+      tap(() => { responseReceived = true; }),
+      switchMap(() => kind === 'transfer' || (kind !== 'reactivate' && member.userId.toLowerCase() === this.auth.user()?.id.toLowerCase())
+        ? this.auth.refreshSession() : of(null)),
+      takeUntil(this.contextChanged), takeUntilDestroyed(this.destroyRef),
+      finalize(() => {
+        this.memberSaving.set(false);
+        if (!responseReceived) this.notifications.show('warning',
+          'No se pudo confirmar el resultado del cambio. Revisa los miembros del negocio antes de volver a intentarlo.');
+      }),
+    ).subscribe({
+      next: (sessionState) => {
+        this.memberAction.set(null);
+        this.displayName = '';
+        if (sessionState !== null && sessionState !== 'authenticated') {
+          this.notifications.show('error', 'El cambio se guardó, pero no pudimos actualizar la sesión. Vuelve a iniciar sesión.');
+          return;
+        }
+        this.notifications.show('success', kind === 'reactivate'
+          ? 'Se recuperó el acceso administrativo del miembro.'
+          : sessionState === null
+          ? 'Los cambios del miembro se guardaron.'
+          : 'Los cambios del miembro se guardaron y tus permisos se actualizaron.');
+        if (this.canManage()) { this.loadMemberships(); this.load(); }
+      },
+      error: (error: unknown) => {
+        responseReceived = true;
+        this.memberActionError.set(kind === 'reactivate' ? reactivationErrorMessage(error) : membershipErrorMessage(error));
+      },
     });
   }
 

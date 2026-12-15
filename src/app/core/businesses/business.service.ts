@@ -48,7 +48,7 @@ export class BusinessService {
 
   select(tenantId: string): Observable<void> {
     return this.http.post<void>(`${this.base}/${encodeURIComponent(tenantId)}/select`, {}).pipe(
-      switchMap(() => this.auth.syncSession()),
+      switchMap(() => this.auth.refreshSession()),
       map((state) => {
         if (state !== 'authenticated') {
           throw new SessionRecoveryError(

@@ -62,6 +62,18 @@ describe('Session and CSRF integration', () => {
     expect(auth.user()).toEqual(user);
   });
 
+  it('keeps a forced refresh newer than an earlier in-flight session request', async () => {
+    const previous = firstValueFrom(auth.syncSession());
+    const oldRequest = requests.expectOne(`${base}/me`);
+    const fresh = firstValueFrom(auth.refreshSession());
+    const newRequest = requests.expectOne(`${base}/me`);
+    newRequest.flush({ ...user, activeTenantId: 'new-tenant' });
+    expect(await fresh).toBe('authenticated');
+    oldRequest.flush({ ...user, activeTenantId: 'old-tenant' });
+    await previous;
+    expect(auth.activeTenantId()).toBe('new-tenant');
+  });
+
   it('distinguishes anonymous sessions from network failures', async () => {
     const anonymous = firstValueFrom(auth.initialize());
     requests.expectOne(`${base}/me`).flush(null, { status: 401, statusText: 'Unauthorized' });

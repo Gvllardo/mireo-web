@@ -14,25 +14,27 @@
     @if (selected(); as person) {
       <section class="panel detail" aria-labelledby="detail-title">
         <div class="panel-heading">
-          <div><p class="eyebrow">{{ ownAvailability ? 'MI DISPONIBILIDAD' : 'GESTIÓN DEL EQUIPO' }}</p><h1 id="detail-title">{{ person.displayName }}</h1></div>
-          <span class="status" [class.active]="person.isActive && person.membershipStatus === 'Active'">{{ person.isActive && person.membershipStatus === 'Active' ? 'Activo' : 'Inactivo' }}</span>
+          <div><p class="eyebrow">{{ ownAvailability ? (section() === 'general' ? 'MI PERFIL' : 'MI DISPONIBILIDAD') : 'GESTIÓN DEL EQUIPO' }}</p><h1 id="detail-title">{{ person.displayName }}</h1></div>
+          <span class="status" [hidden]="section() !== 'general'" [class.active]="person.isActive && person.membershipStatus === 'Active'">{{ person.isActive && person.membershipStatus === 'Active' ? 'Activo' : 'Inactivo' }}</span>
         </div>
-        @if (!ownAvailability) {
         <nav class="detail-nav" aria-label="Secciones del profesional">
           <button type="button" [class.active]="section() === 'general'" [attr.aria-pressed]="section() === 'general'" [disabled]="saving()" (click)="section.set('general')">General</button>
-          <button type="button" [class.active]="section() === 'services'" [attr.aria-pressed]="section() === 'services'" [disabled]="saving()" (click)="section.set('services')">Servicios</button>
+          @if (!ownAvailability) {
+            <button type="button" [class.active]="section() === 'services'" [attr.aria-pressed]="section() === 'services'" [disabled]="saving()" (click)="section.set('services')">Servicios</button>
+          }
           <button type="button" [class.active]="section() === 'availability'" [attr.aria-pressed]="section() === 'availability'" [disabled]="saving()" (click)="section.set('availability')">Disponibilidad</button>
         </nav>
-        }
-        @if (detailError()) { <p class="notice error" role="alert">{{ detailError() }}</p> }
         @if (!person.isActive || person.membershipStatus !== 'Active') { <p class="notice">El profesional está inactivo; no se pueden añadir servicios ni modificar su disponibilidad.</p> }
 
-        @if (!ownAvailability) {
         <section class="subsection" [hidden]="section() !== 'general'" aria-labelledby="general-title">
           <h2 id="general-title">General</h2>
+          <app-image-editor [tenantId]="tenantId()" [target]="ownAvailability ? 'me' : 'professional'"
+            [staffId]="ownAvailability ? undefined : person.id" label="Foto profesional"
+            [editable]="canManage()" [imageUrl]="person.photoUrl" (changed)="photoChanged($event)" />
           <p class="description">{{ person.description || 'Sin descripción.' }}</p>
           <p>Estado: {{ person.isActive && person.membershipStatus === 'Active' ? 'Activo' : 'Inactivo' }}</p>
         </section>
+        @if (!ownAvailability) {
         <section class="subsection" [hidden]="section() !== 'services'" aria-labelledby="assigned-title">
           <h3 id="assigned-title">Servicios que puede prestar</h3>
           @if (catalogState() === 'loading' || associationState() === 'loading') { <p role="status">Cargando servicios…</p> }
@@ -53,6 +55,7 @@
         }
 
         <div [hidden]="section() !== 'availability'">
+        @if (detailError()) { <p class="notice error" role="alert">{{ detailError() }}</p> }
         <nav class="availability-nav" aria-label="Secciones de disponibilidad">
           <span aria-current="page">Horario semanal</span>
           @if (saving()) {

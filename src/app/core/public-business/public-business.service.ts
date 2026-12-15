@@ -15,6 +15,7 @@ export interface PublicBusinessProfile {
   contactEmail: string | null;
   contactPhone: string | null;
   address: string | null;
+  professionals?: { id: string; displayName: string; photoUrl: string | null }[] | null;
 }
 
 export interface PublicService {

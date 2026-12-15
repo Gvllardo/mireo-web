@@ -4,12 +4,14 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize, interval } from 'rxjs';
 import { Booking, BookingAction, BookingChangeRequest, BookingService, Professional } from '../../core/bookings/booking.service';
 import { NotificationService } from '../../core/notifications/notification.service';
+import { ImageDisplay } from '../image-display/image-display';
 
 type Resolution = { kind: 'booking'; action: BookingAction } |
   { kind: 'change'; action: 'approve' | 'reject'; changeId: string };
 
 @Component({
   selector: 'app-booking-detail',
+  imports: [ImageDisplay],
   templateUrl: './booking-detail.html',
   styleUrl: './booking-detail.scss',
 })
@@ -34,6 +36,10 @@ export class BookingDetail implements AfterViewInit, OnDestroy {
   readonly professionals = input.required<Professional[]>();
   readonly closed = output<void>();
   readonly updated = output<Booking | null>();
+
+  protected photo(id: string): string | null {
+    return this.professionals().find((person) => person.id === id)?.photoUrl ?? null;
+  }
 
   protected readonly changes = signal<BookingChangeRequest[]>([]);
   protected readonly changesState = signal<'loading' | 'ready' | 'error'>('loading');

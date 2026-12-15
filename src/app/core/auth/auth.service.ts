@@ -86,6 +86,12 @@ export class AuthService {
     return pending;
   }
 
+  refreshSession(): Observable<SessionState> {
+    this.generation++;
+    this.pending = null;
+    return this.syncSession();
+  }
+
   login(email: string, password: string): Observable<SessionState> {
     return this.http.post<void>(`${this.base}/login`, { email, password }).pipe(
       switchMap(() => {

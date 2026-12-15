@@ -8,7 +8,9 @@
     <dl>
       @if (item.customerEmail || item.customerPhone) { <div><dt>Contacto</dt><dd>{{ item.customerEmail }} @if (item.customerEmail && item.customerPhone) { · } {{ item.customerPhone }}</dd></div> }
       <div><dt>Servicio</dt><dd>{{ item.serviceName }}</dd></div>
-      <div><dt>Profesional</dt><dd>{{ name(item.staffMemberId) }}</dd></div>
+      <div><dt>Profesional</dt><dd class="professional">
+        <app-image-display class="professional-avatar" [src]="photo(item.staffMemberId)" aria-hidden="true" />
+        {{ name(item.staffMemberId) }}</dd></div>
       <div><dt>Fecha y horario</dt><dd>{{ format(item.startAt, true) }} – {{ format(item.endAt) }} ({{ zone() }})</dd></div>
       <div><dt>Duración</dt><dd>{{ item.durationMinutesAtBooking }} min</dd></div>
       <div><dt>Precio</dt><dd>{{ formatPrice(item.priceAtBooking, item.currencyAtBooking) }}</dd></div>

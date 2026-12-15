@@ -48,3 +48,4 @@ input, select { min-height: 2.5rem; padding: .5rem .65rem; border: 1px solid var
   .booking { grid-template-columns: minmax(0, 1fr) auto; }
   .time { grid-column: 1 / -1; }
 }
+.professional-avatar { width: 2rem; height: 2rem; border-radius: 50%; flex: 0 0 auto; }

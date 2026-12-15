@@ -6,6 +6,7 @@ import { ApiError } from '../../core/http/api-error';
 import { PublicBusinessProfile, PublicBusinessService } from '../../core/public-business/public-business.service';
 import { Brand } from '../../shared/brand/brand';
 import { PublicBooking } from './public-booking';
+import { ImageDisplay } from '../../shared/image-display/image-display';
 
 type ProfileState =
   | { kind: 'loading' }
@@ -15,7 +16,7 @@ type ProfileState =
 
 @Component({
   selector: 'app-public-business-page',
-  imports: [Brand, RouterLink, PublicBooking],
+  imports: [Brand, RouterLink, PublicBooking, ImageDisplay],
   templateUrl: './public-business-page.html',
   styleUrl: './public-business-page.scss',
 })
@@ -26,6 +27,8 @@ export class PublicBusinessPage {
   private readonly retries = new Subject<void>();
 
   readonly state = signal<ProfileState>({ kind: 'loading' });
+  protected readonly failedLogo = signal<string | null>(null);
+  protected readonly failedCover = signal<string | null>(null);
 
   constructor() {
     this.route.paramMap.pipe(

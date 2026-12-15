@@ -37,6 +37,29 @@ describe('Página pública del negocio', () => {
 
   afterEach(() => requests.verify());
 
+  it('muestra fotos públicas y reemplaza imágenes rotas sin ofrecer selección de profesional', async () => {
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/espacio-prueba');
+    requests.expectOne(`${environment.apiBaseUrl}/public/tenants/espacio-prueba`).flush({
+      ...profile, professionals: [{ id: 'one', displayName: 'Ana', photoUrl: '/api/v1/public/images/photo' }],
+    });
+    harness.detectChanges();
+    requests.expectOne(`${environment.apiBaseUrl}/public/tenants/espacio-prueba/booking-options`)
+      .flush({ slug: profile.slug, timeZone: 'UTC', bookingAdvanceLimitDays: 30, services: [] });
+    harness.detectChanges();
+    const element = harness.routeNativeElement as HTMLElement;
+    expect(element.querySelector('.team img')?.getAttribute('src')).toBe('/api/v1/public/images/photo');
+    expect(element.querySelector('.team')?.textContent).toContain('Ana');
+    element.querySelector<HTMLImageElement>('.logo')!.dispatchEvent(new Event('error'));
+    element.querySelector<HTMLImageElement>('.cover img')!.dispatchEvent(new Event('error'));
+    element.querySelector<HTMLImageElement>('.team img')!.dispatchEvent(new Event('error'));
+    harness.detectChanges();
+    expect(element.querySelector('.logo-placeholder [role=img]')).toBeTruthy();
+    expect(element.querySelector('.cover img')).toBeNull();
+    expect(element.querySelector('.team [aria-label="Sin foto de Ana"]')).toBeTruthy();
+    expect(element.querySelector('.team select, .team input, .team button')).toBeNull();
+  });
+
   it('carga el perfil público por slug sin sesión y muestra sus datos', async () => {
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl('/espacio-prueba');

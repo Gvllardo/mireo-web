@@ -9,8 +9,8 @@
     <p class="notice" role="alert">Solo propietarios y administradores pueden consultar y gestionar el equipo.</p>
   } @else {
     <nav class="section-nav" aria-label="Secciones del equipo">
-      <button type="button" [class.active]="section() === 'professionals'" [attr.aria-pressed]="section() === 'professionals'" (click)="section.set('professionals')">Profesionales e invitaciones</button>
-      <button type="button" [class.active]="section() === 'members'" [attr.aria-pressed]="section() === 'members'" (click)="showMembers()">Miembros</button>
+      <button type="button" [disabled]="memberSaving()" [class.active]="section() === 'professionals'" [attr.aria-pressed]="section() === 'professionals'" (click)="section.set('professionals')">Profesionales e invitaciones</button>
+      <button type="button" [disabled]="memberSaving()" [class.active]="section() === 'members'" [attr.aria-pressed]="section() === 'members'" (click)="showMembers()">Miembros</button>
     </nav>
     @if (section() === 'members') {
       <section class="panel" aria-labelledby="members-title">
@@ -27,8 +27,58 @@
           <ul class="rows" aria-label="Miembros del negocio">
             @for (member of members(); track member.id) {
               <li>
-                <div><strong>{{ member.email }}</strong><p>{{ { Owner: 'Propietario', Administrator: 'Administrador', Professional: 'Profesional' }[member.role] }}</p></div>
-                <span class="status" [class.active]="member.status === 'Active'">{{ member.status === 'Active' ? 'Membresía activa' : 'Membresía inactiva' }}</span>
+                <div class="member-row">
+                  <div class="member-summary">
+                    <div><strong>{{ member.email }}</strong><p>{{ { Owner: 'Propietario', Administrator: 'Administrador', Professional: 'Profesional' }[member.role] }}</p></div>
+                    <span class="status" [class.active]="member.status === 'Active'">{{ member.status === 'Active' ? 'Membresía activa' : 'Membresía inactiva' }}</span>
+                  </div>
+                  @if (canChangeRole(member) || canDeactivate(member) || canReactivate(member) || canTransfer(member)) {
+                    <div class="actions">
+                      @if (canChangeRole(member)) {
+                        <button type="button" class="secondary" [disabled]="memberSaving()" (click)="startMemberAction('role', member)">Cambiar a {{ member.role === 'Professional' ? 'administrador' : 'profesional' }}</button>
+                      }
+                      @if (canDeactivate(member)) {
+                        <button type="button" class="secondary" [disabled]="memberSaving()" (click)="startMemberAction('deactivate', member)">Desactivar membresía</button>
+                      }
+                      @if (canReactivate(member)) {
+                        <button type="button" class="secondary" [disabled]="memberSaving()" (click)="startMemberAction('reactivate', member)">Recuperar acceso administrativo</button>
+                      }
+                      @if (canTransfer(member)) {
+                        <button type="button" class="secondary" [disabled]="memberSaving()" (click)="startMemberAction('transfer', member)">Transferir propiedad</button>
+                      }
+                    </div>
+                  }
+                  @if (memberAction(); as action) {
+                    @if (action.member.id === member.id) {
+                      <div class="member-confirmation">
+                        @if (action.kind === 'role') {
+                          <p>¿Cambiar el rol de {{ member.email }} a {{ member.role === 'Professional' ? 'administrador' : 'profesional' }}?</p>
+                          @if (member.role === 'Administrator' && !member.staffMemberId) {
+                            <label class="field">Nombre del perfil profesional
+                              <input type="text" maxlength="200" [(ngModel)]="displayName" [disabled]="memberSaving()" />
+                            </label>
+                          } @else if (member.staffMemberId) {
+                            <p>El perfil profesional se {{ member.role === 'Professional' ? 'desactivará' : 'activará' }}; la membresía permanecerá activa.</p>
+                          }
+                        } @else if (action.kind === 'deactivate') {
+                          <p>¿Desactivar la membresía de {{ member.email }}? Perderá el acceso a este negocio. Las reservas futuras no se cancelan automáticamente.</p>
+                          @if (member.staffMemberId) { <p>El backend también desactivará su perfil profesional.</p> }
+                        } @else if (action.kind === 'reactivate') {
+                          <p>¿Recuperar el acceso administrativo de {{ member.email }} a este negocio?</p>
+                          <p>Esta acción no modifica el estado del perfil profesional.</p>
+                        } @else {
+                          <p>¿Transferir la propiedad a {{ member.email }}? Esta persona será propietaria y tú pasarás a ser administrador.</p>
+                          <p>La transferencia no cambia el estado del perfil profesional.</p>
+                        }
+                        @if (memberActionError()) { <p class="notice error" role="alert">{{ memberActionError() }}</p> }
+                        <div class="actions">
+                          <button type="button" class="button" [disabled]="memberSaving()" (click)="confirmMemberAction()">{{ memberSaving() ? 'Guardando…' : action.kind === 'role' ? 'Confirmar cambio de rol' : action.kind === 'deactivate' ? 'Confirmar desactivación' : action.kind === 'reactivate' ? 'Confirmar recuperación de acceso' : 'Confirmar transferencia' }}</button>
+                          <button type="button" class="secondary" [disabled]="memberSaving()" (click)="cancelMemberAction()">Cancelar</button>
+                        </div>
+                      </div>
+                    }
+                  }
+                </div>
               </li>
             }
           </ul>
@@ -54,6 +104,8 @@
         <div class="cards">
           @for (person of filtered(); track person.id) {
             <article class="card">
+              <app-image-display class="professional-photo" [src]="person.photoUrl"
+                [alt]="'Foto de ' + person.displayName" [fallback]="'Sin foto de ' + person.displayName" />
               <div class="card-heading"><h3>{{ person.displayName }}</h3><span class="status" [class.active]="person.isActive && person.membershipStatus === 'Active'">{{ person.isActive && person.membershipStatus === 'Active' ? 'Activo' : 'Inactivo' }}</span></div>
               @if (person.description) { <p class="description">{{ person.description }}</p> }
               <div>

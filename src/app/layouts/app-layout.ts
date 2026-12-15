@@ -1,20 +1,27 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { finalize } from 'rxjs';
 import { AuthService } from '../core/auth/auth.service';
 import { authErrorMessage } from '../features/auth/auth-errors';
 import { Brand } from '../shared/brand/brand';
 import { LoadingLabel } from '../shared/loading/loading-label';
+import { ImageDisplay } from '../shared/image-display/image-display';
+import { BusinessBrandingService } from '../core/images/business-branding.service';
 
 @Component({
   selector: 'app-app-layout',
-  imports: [Brand, RouterLink, RouterLinkActive, RouterOutlet, LoadingLabel],
+  imports: [Brand, RouterLink, RouterLinkActive, RouterOutlet, LoadingLabel, ImageDisplay],
   template: `
     <div class="workspace">
       <header class="workspace-header">
         <app-brand />
         @if (business()) {
+          <app-image-display class="workspace-logo" [src]="branding.logoUrl()"
+            [alt]="'Logo de ' + business()?.tenantName" fallback="Logo del negocio no disponible" />
           <span class="workspace-business">{{ business()?.tenantName }}</span>
+          @if (branding.error()) {
+            <button type="button" class="workspace-link" (click)="branding.reload()">Reintentar logo</button>
+          }
         }
         <a class="workspace-link" routerLink="/negocios"
           >Tus negocios <span aria-hidden="true">↗</span></a
@@ -50,6 +57,7 @@ import { LoadingLabel } from '../shared/loading/loading-label';
 export class AppLayout {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  protected readonly branding = inject(BusinessBrandingService);
   protected readonly business = computed(() =>
     this.auth.memberships().find((item) =>
       item.tenantId.toLowerCase() === this.auth.activeTenantId()?.toLowerCase(),
@@ -60,6 +68,10 @@ export class AppLayout {
   }
   protected readonly loggingOut = signal(false);
   protected readonly error = signal('');
+
+  constructor() {
+    effect(() => this.branding.select(this.business()?.tenantId ?? null));
+  }
 
   protected logout(): void {
     if (this.loggingOut()) return;

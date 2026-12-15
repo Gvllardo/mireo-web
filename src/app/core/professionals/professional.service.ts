@@ -23,6 +23,7 @@ export interface Professional {
   membershipStatus: 'Active' | 'Inactive';
   createdAt: string;
   updatedAt: string;
+  photoUrl?: string | null;
 }
 
 export interface ProfessionalServiceAssociation {
@@ -92,6 +93,22 @@ export class ProfessionalService {
   }
   memberships(tenantId: string): Observable<BusinessMembership[]> {
     return this.http.get<BusinessMembership[]>(`${this.tenant(tenantId)}/memberships`);
+  }
+  updateMembershipRole(
+    tenantId: string, membershipId: string, role: 'Administrator' | 'Professional', displayName?: string,
+  ): Observable<BusinessMembership> {
+    return this.http.patch<BusinessMembership>(
+      `${this.tenant(tenantId)}/memberships/${encodeURIComponent(membershipId)}/role`, { role, displayName },
+    );
+  }
+  deactivateMembership(tenantId: string, membershipId: string): Observable<void> {
+    return this.http.delete<void>(`${this.tenant(tenantId)}/memberships/${encodeURIComponent(membershipId)}`);
+  }
+  reactivateMembership(tenantId: string, membershipId: string): Observable<void> {
+    return this.http.post<void>(`${this.tenant(tenantId)}/memberships/${encodeURIComponent(membershipId)}/reactivate`, {});
+  }
+  transferOwnership(tenantId: string, membershipId: string): Observable<void> {
+    return this.http.post<void>(`${this.tenant(tenantId)}/ownership/transfer`, { newOwnerMembershipId: membershipId });
   }
   get(tenantId: string, id: string): Observable<Professional> {
     return this.http.get<Professional>(this.person(tenantId, id));

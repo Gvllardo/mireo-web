@@ -9,6 +9,7 @@ import { routes } from '../../app.routes';
 import { AuthService, Membership } from '../../core/auth/auth.service';
 import { apiErrorInterceptor, credentialsInterceptor, csrfInterceptor } from '../../core/http/api.interceptors';
 import { NotificationService } from '../../core/notifications/notification.service';
+import { flushBranding } from '../../testing/branding-testing';
 
 const api = environment.apiBaseUrl;
 const base = `${api}/tenants/tenant/services`;
@@ -72,7 +73,7 @@ describe('Gestión de servicios', () => {
     requests.expectOne(`${api}/auth/csrf`).flush({ requestToken: 'token' });
   }
 
-  afterEach(() => requests.verify());
+  afterEach(() => { flushBranding(requests); requests.verify(); });
 
   it('carga todas las páginas, busca por nombre y distingue estados', async () => {
     const harness = await open();

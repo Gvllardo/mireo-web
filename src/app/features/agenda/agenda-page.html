@@ -16,6 +16,9 @@
   @if (canManage() && professionalsState() === 'error') {
     <p class="notice" role="alert">No pudimos cargar los profesionales. <button class="link" type="button" (click)="loadProfessionals()">Reintentar</button></p>
   }
+  @if (!canManage() && professionalsState() === 'error') {
+    <p class="notice" role="alert">No pudimos cargar tu foto profesional. <button class="link" type="button" (click)="loadOwnProfessional()">Reintentar</button></p>
+  }
 
   <section class="panel" aria-label="Agenda" tabindex="-1">
     <div class="toolbar">
@@ -65,6 +68,7 @@
             @for (booking of dayBookings(day); track booking.id) {
               <button type="button" class="booking" [class]="'booking booking--' + booking.status" (click)="select(booking)">
                 <span class="time">{{ format(booking.startAt) }} – {{ format(booking.endAt) }}</span>
+                <app-image-display class="professional-avatar" [src]="professionalPhoto(booking.staffMemberId)" aria-hidden="true" />
                 <span class="booking-body"><strong>{{ booking.customerName }}</strong><span>{{ booking.serviceName }} · {{ name(booking.staffMemberId) }}</span></span>
                 <span class="status" [class]="'status status--' + booking.status">{{ statusLabel(booking.status) }}</span>
               </button>

@@ -1,0 +1,15 @@
+<div class="backdrop" (click)="cancel()">
+  <section #dialog class="dialog" role="alertdialog" aria-modal="true"
+    [attr.aria-labelledby]="id + '-title'" [attr.aria-describedby]="id + '-description'"
+    tabindex="-1" (click)="$event.stopPropagation()">
+    <h3 [id]="id + '-title'">{{ title() }}</h3>
+    <p [id]="id + '-description'">{{ description() }}</p>
+    <div class="actions">
+      <button #cancelButton class="secondary" type="button" [disabled]="busy()" (click)="cancel()">Cancelar</button>
+      <button class="destructive" type="button" [disabled]="busy()" (click)="confirm()">
+        {{ busy() ? processingLabel() : confirmLabel() }}
+      </button>
+    </div>
+    @if (busy()) { <p role="status">{{ processingLabel() }}</p> }
+  </section>
+</div>

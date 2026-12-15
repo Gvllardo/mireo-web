@@ -8,6 +8,7 @@ import { environment } from '../../environments/environment';
 import { routes } from '../app.routes';
 import { AuthService, Membership } from '../core/auth/auth.service';
 import { apiErrorInterceptor, credentialsInterceptor, csrfInterceptor } from '../core/http/api.interceptors';
+import { flushBranding } from '../testing/branding-testing';
 
 describe('Navegación de profesionales', () => {
   let requests: HttpTestingController;
@@ -37,7 +38,7 @@ describe('Navegación de profesionales', () => {
     return harness;
   }
 
-  afterEach(() => requests.verify());
+  afterEach(() => { flushBranding(requests); requests.verify(); });
 
   it.each(['Owner', 'Administrator'] as const)('permite a %s abrir profesionales desde el menú', async (role) => {
     const harness = await open(role);

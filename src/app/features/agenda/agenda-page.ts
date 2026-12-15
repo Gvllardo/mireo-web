@@ -6,10 +6,11 @@ import { AuthService } from '../../core/auth/auth.service';
 import { Booking, BookingService, BookingStatus, Professional } from '../../core/bookings/booking.service';
 import { BusinessService } from '../../core/businesses/business.service';
 import { BookingDetail } from '../../shared/booking-detail/booking-detail';
+import { ImageDisplay } from '../../shared/image-display/image-display';
 
 type State = 'loading' | 'ready' | 'error';
 @Component({
-  imports: [BookingDetail],
+  imports: [BookingDetail, ImageDisplay],
   templateUrl: './agenda-page.html',
   styleUrl: './agenda-page.scss',
 })
@@ -100,7 +101,7 @@ export class AgendaPage {
       if (this.canManage()) {
         this.loadProfessionals();
       } else {
-        this.professionalsState.set('ready');
+        this.loadOwnProfessional();
       }
       this.loadBookings();
     });
@@ -176,6 +177,20 @@ export class AgendaPage {
       next: (people) => { this.professionals.set(people); this.professionalsState.set('ready'); },
       error: () => this.professionalsState.set('error'),
     });
+  }
+
+  protected loadOwnProfessional(): void {
+    this.professionalsState.set('loading');
+    this.service.ownProfessional(this.tenantId()).pipe(
+      takeUntil(this.tenantChanged), takeUntilDestroyed(this.destroyRef),
+    ).subscribe({
+      next: (person) => { this.professionals.set([person]); this.professionalsState.set('ready'); },
+      error: () => this.professionalsState.set('error'),
+    });
+  }
+
+  protected professionalPhoto(id: string): string | null {
+    return this.professionals().find((person) => person.id === id)?.photoUrl ?? null;
   }
 
   protected select(booking: Booking | null): void {
